@@ -2,7 +2,9 @@ from pathlib import Path
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QPixmap
-from PySide6.QtWidgets import QCheckBox, QFrame, QGridLayout, QHBoxLayout, QLabel, QPushButton, QVBoxLayout
+from PySide6.QtWidgets import (
+    QCheckBox, QFrame, QGridLayout, QHBoxLayout, QLabel, QPushButton, QVBoxLayout,
+)
 
 from dtf_manager.ui.widgets.dimension_spinbox import DimensionSpinBox, EditableSpinBox
 
@@ -39,7 +41,7 @@ class ArtworkCard(QFrame):
         sku_label.setObjectName("muted")
         content.addWidget(sku_label)
         details = QGridLayout()
-        details.setHorizontalSpacing(7)
+        details.setHorizontalSpacing(5)
         details.setVerticalSpacing(4)
         details.addWidget(QLabel("Largura"), 0, 0)
         details.addWidget(QLabel("Altura"), 0, 1)
@@ -51,9 +53,10 @@ class ArtworkCard(QFrame):
         self.quantity_input = EditableSpinBox()
         self.quantity_input.setRange(1, 9999)
         self.quantity_input.setValue(quantity)
-        self.quantity_input.setFixedWidth(62)
-        self.quantity_input.setButtonSymbols(EditableSpinBox.ButtonSymbols.UpDownArrows)
-        details.addWidget(self.quantity_input, 1, 2)
+        self.quantity_input.setFixedWidth(44)
+        # The native up/down strip is squeezed to zero width by the stylesheet (artCard ::up-button);
+        # NoButtons would collapse the editor under a stylesheet. The own stepper is beside the box.
+        details.addLayout(self._quantity_field(), 1, 2)
         details.addWidget(QLabel("DPI: 300"), 2, 0)
         details.addWidget(QLabel("Rotacao: 0 graus"), 2, 1, 1, 2)
         for index in range(details.count()):
@@ -76,6 +79,35 @@ class ArtworkCard(QFrame):
         self.height_input.valueChanged.connect(self._emit_dimensions)
         self.quantity_input.valueChanged.connect(self.quantity_changed)
 
+    def _quantity_field(self) -> QHBoxLayout:
+        """The quantity box with a small stepper beside it: green arrow +1, wine arrow -1."""
+        row = QHBoxLayout()
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(3)
+        row.addWidget(self.quantity_input)
+        stepper = QVBoxLayout()
+        stepper.setContentsMargins(0, 0, 0, 0)
+        stepper.setSpacing(2)
+        self.quantity_up = self._step_button("▲", "qtyUpButton", "Mais 1", 1)
+        self.quantity_down = self._step_button("▼", "qtyDownButton", "Menos 1", -1)
+        stepper.addWidget(self.quantity_up)
+        stepper.addWidget(self.quantity_down)
+        row.addLayout(stepper)
+        return row
+
+    def _step_button(self, symbol: str, name: str, tip: str, step: int) -> QPushButton:
+        button = QPushButton(symbol)
+        button.setObjectName(name)
+        button.setToolTip(tip)
+        button.setFixedSize(18, 15)
+        button.setAutoRepeat(True)                    # hold to keep stepping
+        button.setAutoRepeatDelay(400)
+        button.setAutoRepeatInterval(80)
+        button.setCursor(Qt.CursorShape.PointingHandCursor)
+        button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        button.clicked.connect(lambda: self.quantity_input.stepBy(step))
+        return button
+
     @staticmethod
     def _dimension_field(field: DimensionSpinBox) -> QHBoxLayout:
         row = QHBoxLayout()
@@ -94,8 +126,7 @@ class ArtworkCard(QFrame):
         input_field.setRange(0.1, 570.0)
         input_field.setDecimals(2)
         input_field.setValue(value)
-        input_field.setFixedWidth(58)
-        input_field.setButtonSymbols(DimensionSpinBox.ButtonSymbols.UpDownArrows)
+        input_field.setFixedWidth(56)
         return input_field
 
     def _emit_dimensions(self) -> None:

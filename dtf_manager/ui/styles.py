@@ -90,7 +90,16 @@ QScrollBar::add-line, QScrollBar::sub-line { height: 0; width: 0; }
 QFrame#artCard { background: @PANEL@; border: 1px solid @BORDER@; border-radius: 8px; }
 QFrame#artCard:hover { background: @PANEL@; border-color: @WINE@; }
 QFrame#artCard[selected="true"] { background: @WINE_SOFT@; border: 1px solid @WINE@; }
-QFrame#artCard QSpinBox, QFrame#artCard QDoubleSpinBox { padding: 4px 3px; min-height: 20px; }
+QFrame#artCard QSpinBox, QFrame#artCard QDoubleSpinBox { padding: 4px 5px; min-height: 20px; }
+QFrame#artCard QSpinBox QLineEdit, QFrame#artCard QDoubleSpinBox QLineEdit { background: transparent; border: none; padding: 0 4px; min-height: 0; }
+QFrame#artCard QSpinBox::up-button, QFrame#artCard QSpinBox::down-button, QFrame#artCard QDoubleSpinBox::up-button, QFrame#artCard QDoubleSpinBox::down-button { width: 0px; height: 0px; border: none; padding: 0; margin: 0; }
+QPushButton#qtyUpButton, QPushButton#qtyDownButton { background: transparent; border: 1px solid @BORDER@; border-radius: 4px; padding: 0; min-height: 0; font-size: 7px; }
+QPushButton#qtyUpButton { color: #7fd6a4; }
+QPushButton#qtyUpButton:hover { background: #12301f; border-color: #7fd6a4; }
+QPushButton#qtyUpButton:pressed { background: #1b4a2e; }
+QPushButton#qtyDownButton { color: @WINE_LIGHT@; }
+QPushButton#qtyDownButton:hover { background: @WINE_SOFT@; border-color: @WINE@; }
+QPushButton#qtyDownButton:pressed { background: @WINE@; color: @ON_WINE@; }
 QLabel#artworkThumb { background: @ELEV@; color: @WINE_LIGHT@; border: 1px solid @BORDER@; border-radius: 6px; font-weight: 700; }
 QLabel#artworkName { color: @TEXT@; font-weight: 700; }
 QFrame#summary { background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 @WINE_SOFT@, stop:1 @ELEV@); border: 1px solid @WINE@; border-top: 1px solid @GOLD@; border-radius: 8px; }
