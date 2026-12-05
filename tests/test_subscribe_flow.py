@@ -41,6 +41,9 @@ class SubscribeBase(LicenseFlowBase):
         self.client.respond(http_error(403, "LICENCA_EXPIRADA",
                                        license=license_data(status="EXPIRADA", dias_restantes=0, **license)))
 
+    def pick(self, code):
+        self.subscribe.choose_buttons[code].click()
+
     @property
     def subscribe(self):
         return self.controller._subscribe_window
@@ -129,12 +132,88 @@ class EntryPointTests(SubscribeBase):
         self.assertFalse(self.subscribe.isVisible())
 
 
+class ContactDataTests(SubscribeBase):
+    """Phone and referral come from the sign-up: the plan screen never asks for them again."""
+
+    def register(self, referral=""):
+        self.storage.token = None
+        self.controller.start()
+        self.controller.show_register()
+        window = self.controller.register_window
+        window.name.setText("Maria Silva")
+        window.phone.setText("(11) 91234-5678")
+        window.email.setText("maria@example.com")
+        window.password.setText("Exemplo123")
+        window.confirm.setText("Exemplo123")
+        window.referral.setText(referral)
+        window.create.click()
+        self.client.respond(ApiResult(201, {"licenca": license_data(plano="TESTE", dias_restantes=7)}))
+        self.client.respond(ApiResult(200, TOKENS))
+        self.client.respond(active(plano="TESTE", dias_restantes=7))
+
+    def test_the_plan_screen_has_no_phone_or_referral_fields(self):
+        from PySide6.QtWidgets import QLineEdit
+        self.sign_in()
+        self.main.subscribe_requested.emit()
+        self.assertEqual(self.subscribe.findChildren(QLineEdit), [])
+        self.assertFalse(hasattr(self.subscribe, "phone"))
+        self.assertFalse(hasattr(self.subscribe, "referral"))
+
+    def test_phone_and_referral_given_at_sign_up_reach_the_message(self):
+        self.register(referral="  Joana   da   loja ")
+        self.main.subscribe_requested.emit()
+        self.pick("MENSAL")
+        self.assertEqual(sent_text(self.opener)[1],
+                         "Olá! Quero assinar o Layera. Plano: Mensal (R$ 49,90). Nome: Maria Silva. "
+                         "E-mail da conta: maria@example.com. Telefone: 11912345678. Indicação: Joana da loja.")
+
+    def test_without_a_referral_the_line_is_left_out(self):
+        self.register(referral="")
+        self.main.subscribe_requested.emit()
+        self.pick("MENSAL")
+        text = sent_text(self.opener)[1]
+        self.assertIn("Telefone: 11912345678.", text)
+        self.assertNotIn("Indicação", text)
+
+    def test_the_sign_up_sends_the_referral_to_the_api_only_when_filled(self):
+        self.register(referral="Joana")
+        body = next(c for c in self.client.calls if "/auth/register" in str(c))
+        self.assertIn("indicacao", str(body))
+        self.assertIn("Joana", str(body))
+
+    def test_without_referral_the_api_body_is_unchanged(self):
+        self.register(referral="")
+        body = next(c for c in self.client.calls if "/auth/register" in str(c))
+        self.assertNotIn("indicacao", str(body))
+
+    def test_the_referral_survives_in_the_local_cache_with_the_phone(self):
+        self.register(referral="Joana")
+        contact = self.grace.contact()
+        self.assertEqual((contact.get("phone"), contact.get("referral")), ("11912345678", "Joana"))
+
+    def test_an_account_that_only_logs_in_still_opens_whatsapp_without_asking_anything(self):
+        self.sign_in()                                                          # nothing known about phone
+        self.main.subscribe_requested.emit()
+        self.pick("ANUAL")
+        self.opener.assert_called_once()
+        text = sent_text(self.opener)[1]
+        self.assertNotIn("Telefone", text)
+        self.assertNotIn("Indicação", text)
+
+    def test_another_account_does_not_inherit_the_phone_or_referral_of_the_previous_one(self):
+        self.register(referral="Joana")
+        self.main.setEnabled(False)                                            # signed out: login is allowed
+        self.controller.login("outra@example.com", "Exemplo123")
+        self.assertNotIn("phone", self.controller._contact)
+        self.assertNotIn("referral", self.controller._contact)
+
+
 class PlanChoiceTests(SubscribeBase):
     def test_choosing_a_plan_opens_the_expected_whatsapp_link(self):
         self.sign_in()
         self.main.subscribe_requested.emit()
         calls = len(self.client.calls)
-        self.subscribe.choose_buttons["ANUAL"].click()
+        self.pick("ANUAL")
         self.opener.assert_called_once()
         url, text = sent_text(self.opener)
         self.assertTrue(url.startswith(f"https://wa.me/{NUMBER}?text="))
@@ -150,7 +229,7 @@ class PlanChoiceTests(SubscribeBase):
         for code, label in [("MENSAL", "Mensal (R$ 49,90)"), ("SEMESTRAL", "Semestral (R$ 249,90)"),
                             ("VITALICIO", "Vitalício (R$ 1.299,00)")]:
             with self.subTest(code=code):
-                self.subscribe.choose_buttons[code].click()
+                self.pick(code)
                 self.assertIn("Plano: " + label, sent_text(self.opener)[1])
 
     def test_message_uses_registration_data_from_the_session(self):
@@ -168,7 +247,7 @@ class PlanChoiceTests(SubscribeBase):
         self.client.respond(ApiResult(200, TOKENS))
         self.client.respond(active(plano="TESTE", dias_restantes=7))
         self.main.subscribe_requested.emit()
-        self.subscribe.choose_buttons["MENSAL"].click()
+        self.pick("MENSAL")
         self.assertEqual(sent_text(self.opener)[1],
                          "Olá! Quero assinar o Layera. Plano: Mensal (R$ 49,90). Nome: Maria Silva. "
                          "E-mail da conta: maria@example.com. Telefone: 11912345678.")
@@ -177,7 +256,7 @@ class PlanChoiceTests(SubscribeBase):
         self.storage.token = None
         self.controller.start()
         self.controller.show_subscribe()
-        self.subscribe.choose_buttons["ANUAL"].click()
+        self.pick("ANUAL")
         text = sent_text(self.opener)[1]
         self.assertIn("Plano: Anual (R$ 449,90)", text)
         self.assertIn("vou informar aqui na conversa", text)
@@ -190,7 +269,7 @@ class PlanChoiceTests(SubscribeBase):
                                        license=license_data(status="EXPIRADA", dias_restantes=0)))
         self.assertIsNone(self.store.snapshot)                    # cache cleared by the expiry
         self.controller.activation_window.subscribe.click()
-        self.subscribe.choose_buttons["ANUAL"].click()
+        self.pick("ANUAL")
         text = sent_text(self.opener)[1]
         self.assertIn("E-mail da conta: cache@example.com.", text)
         self.assertIn("Nome: Cliente.", text)
@@ -198,7 +277,7 @@ class PlanChoiceTests(SubscribeBase):
     def test_message_never_contains_password_token_or_machine_id(self):
         self.sign_in()
         self.main.subscribe_requested.emit()
-        self.subscribe.choose_buttons["ANUAL"].click()
+        self.pick("ANUAL")
         url, text = sent_text(self.opener)
         for secret in ["Exemplo123", "private-access", "private-refresh", MACHINE_ID, "saved-refresh"]:
             self.assertNotIn(secret, text)
@@ -211,7 +290,7 @@ class PlanChoiceTests(SubscribeBase):
         self.opener.side_effect = lambda url: states.append(
             [b.isEnabled() for b in (*self.subscribe.choose_buttons.values(), self.subscribe.copy,
                                      self.subscribe.have_key, self.subscribe.back)]) or True
-        self.subscribe.choose_buttons["ANUAL"].click()
+        self.pick("ANUAL")
         self.assertEqual(states, [[False] * 7])
         self.assertTrue(all(b.isEnabled() for b in self.subscribe.choose_buttons.values()))
 
@@ -220,7 +299,7 @@ class PlanChoiceTests(SubscribeBase):
         self.main.subscribe_requested.emit()
         self.assertFalse(self.subscribe.guidance.isVisibleTo(self.subscribe))
         self.assertFalse(self.subscribe.copy.isVisibleTo(self.subscribe))
-        self.subscribe.choose_buttons["ANUAL"].click()
+        self.pick("ANUAL")
         self.assertTrue(self.subscribe.guidance.isVisibleTo(self.subscribe))
         self.assertEqual(self.subscribe.guidance.text(),
                          "Finalize o pagamento pelo WhatsApp. Quando receber a chave, "
@@ -230,7 +309,7 @@ class PlanChoiceTests(SubscribeBase):
     def test_copy_message_puts_the_same_text_in_the_clipboard(self):
         self.sign_in()
         self.main.subscribe_requested.emit()
-        self.subscribe.choose_buttons["ANUAL"].click()
+        self.pick("ANUAL")
         self.subscribe.copy.click()
         self.assertEqual(QApplication.clipboard().text(), sent_text(self.opener)[1])
         self.assertIn("copiada", self.subscribe.notice.text())
@@ -239,7 +318,7 @@ class PlanChoiceTests(SubscribeBase):
         self.sign_in()
         self.main.subscribe_requested.emit()
         self.opener.return_value = False
-        self.subscribe.choose_buttons["ANUAL"].click()
+        self.pick("ANUAL")
         self.assertIn("Copiar mensagem", self.subscribe.notice.text())
         self.assertIn(NUMBER, self.subscribe.notice.text())
         self.assertTrue(self.subscribe.copy.isVisibleTo(self.subscribe))
@@ -265,7 +344,7 @@ class MissingNumberTests(SubscribeBase):
                     self.sign_in() if not self.main.isVisible() else None
                     self.main.subscribe_requested.emit()
                     self.assertIn("DTF_WHATSAPP_NUMBER", self.subscribe.notice.text())
-                    self.subscribe.choose_buttons["ANUAL"].click()
+                    self.pick("ANUAL")
                     self.opener.assert_not_called()
                     self.assertFalse(self.subscribe.guidance.isVisibleTo(self.subscribe))
 
@@ -315,7 +394,7 @@ class ScreenTests(SubscribeBase):
         self.main.subscribe_requested.emit()
         self.assertEqual(list(self.subscribe.choose_buttons), ["MENSAL"])
         self.assertFalse(self.subscribe.example_note.isVisibleTo(self.subscribe))
-        self.subscribe.choose_buttons["MENSAL"].click()
+        self.pick("MENSAL")
         self.assertIn("Mensal (R$ 5,00)", sent_text(self.opener)[1])
 
 

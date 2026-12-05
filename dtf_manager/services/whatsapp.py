@@ -15,7 +15,8 @@ def _clean(value, limit=120):
     return _CONTROL.sub(" ", str(value or "")).strip()[:limit]
 
 
-def build_message(plan, *, name="", email="", phone=""):
+def build_message(plan, *, name="", email="", phone="", referral=None):
+    """`referral` None leaves the line out; "" says it was not informed."""
     name, email, phone = _clean(name, 200), _clean(email, 254), _clean(phone, 30)
     parts = [f"Olá! Quero assinar o {APP_NAME}. Plano: {plan.name} ({plan.price})."]
     if name:
@@ -24,6 +25,8 @@ def build_message(plan, *, name="", email="", phone=""):
                  else "E-mail da conta: vou informar aqui na conversa.")
     if phone:
         parts.append(f"Telefone: {phone}.")
+    if referral is not None:
+        parts.append(f"Indicação: {_clean(referral, 100) or 'não informada'}.")
     return " ".join(parts)
 
 

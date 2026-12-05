@@ -137,7 +137,7 @@ class AuthService(QObject):
         self._request_tokens("/auth/refresh", {"refresh_token": token, "id_maquina": machine_id})
         return True
 
-    def register(self, name, phone, email, password, key=None):
+    def register(self, name, phone, email, password, key=None, referral=None):
         """Create the account with the trial license, or with the plan of ``key``.
 
         The API returns no tokens. With a key it validates, creates the account and
@@ -169,6 +169,8 @@ class AuthService(QObject):
                 "id_maquina": machine_id}
         if key:
             body["chave_ativacao"] = key
+        if referral:
+            body["indicacao"] = referral
         self.client.post_json("/auth/register", body, completed)
         return True
 

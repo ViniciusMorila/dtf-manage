@@ -188,7 +188,8 @@ class MainWindowLicenseTests(unittest.TestCase):
         self.window.plans_action.trigger()
         self.assertEqual(received, ["subscribe", "renew", "site"])
         self.assertEqual([a.text() for a in self.window.account_button.menu().actions()],
-                         ["Assinar...", "Renovar licença (inserir chave)...", "Ver planos no site..."])
+                         ["Assinar...", "Renovar licença (inserir chave)...", "Memória de vínculos",
+                          "Ver planos no site..."])
         self.assertFalse(self.window.plans_action.isVisible())
         self.window.set_payment_site(True)
         self.assertTrue(self.window.plans_action.isVisible())
@@ -215,6 +216,45 @@ class MainWindowLicenseTests(unittest.TestCase):
         self.window.active_operation = create_active_operation([], "fingerprint", "pedidos.xlsx")
         with patch.object(self.window, "_checkpoint_current_operation", side_effect=RuntimeError("x")):
             self.assertFalse(self.window.save_for_license_lock())
+
+    # ---- layout reorganization -------------------------------------------------------------
+    def test_link_memory_is_the_third_option_of_the_account_menu(self):
+        actions = [a for a in self.window.account_button.menu().actions() if not a.isSeparator()]
+        self.assertEqual([a.text() for a in actions[:3]],
+                         ["Assinar...", "Renovar licença (inserir chave)...", "Memória de vínculos"])
+        self.assertIs(actions[2], self.window.link_memory_action)
+
+    def test_the_account_menu_option_opens_the_link_memory_page(self):
+        self.window.link_memory_action.trigger()
+        self.assertIs(self.window.pages.currentWidget(), self.window.link_memory_page)
+        self.window.pages.setCurrentWidget(self.window.editor_page)
+
+    def test_the_settings_panel_no_longer_has_the_link_memory_button(self):
+        from PySide6.QtWidgets import QPushButton
+        texts = [b.text() for b in self.window.settings.findChildren(QPushButton)]
+        self.assertNotIn("MEMÓRIA DE VÍNCULOS", texts)
+        self.assertFalse(hasattr(self.window.settings, "link_memory_requested"))
+
+    def test_the_operation_card_shows_only_the_orders_count(self):
+        from types import SimpleNamespace
+        self.window.active_operation = SimpleNamespace(
+            metadata=SimpleNamespace(order_count=22, linked_count=24, unlinked_count=0),
+            updated_at="2026-11-29T17:10:00Z")
+        self.window._refresh_active_operation_card()
+        self.assertEqual(self.window.settings.active_operation_summary.text(), "22 pedidos")
+        self.assertFalse(self.window.settings.active_operation_card.isHidden())
+        self.window.active_operation = None
+        self.window._refresh_active_operation_card()
+
+    def test_limpar_rolo_wears_the_same_style_as_import_pedido(self):
+        self.assertEqual(self.window.clear_roll_button.objectName(),
+                         self.window.settings.import_orders_button.objectName())
+
+    def test_the_art_panel_is_wide_enough_and_only_scrolls_vertically(self):
+        from dtf_manager.ui.panels.artwork_panel import ARTWORK_PANEL_WIDTH
+        panel = self.window.artwork_panel
+        self.assertEqual(panel.width(), ARTWORK_PANEL_WIDTH)
+        self.assertEqual(panel._scroll.horizontalScrollBarPolicy(), Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
 
 
 if __name__ == "__main__":

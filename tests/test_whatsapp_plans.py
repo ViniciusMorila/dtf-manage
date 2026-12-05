@@ -82,6 +82,20 @@ class MessageTests(unittest.TestCase):
                                "Nome: Maria Silva. E-mail da conta: maria@example.com. "
                                "Telefone: 11912345678.")
 
+    def test_message_carries_phone_and_referral(self):
+        text = build_message(ANUAL, name="Maria", email="m@x.com", phone="11912345678", referral="Joana")
+        self.assertTrue(text.endswith("Telefone: 11912345678. Indicação: Joana."))
+
+    def test_an_empty_referral_says_it_was_not_informed_and_none_leaves_it_out(self):
+        self.assertTrue(build_message(ANUAL, email="m@x.com", referral="  ").endswith("Indicação: não informada."))
+        self.assertNotIn("Indicação", build_message(ANUAL, email="m@x.com"))
+
+    def test_referral_is_cleaned_and_limited(self):
+        text = build_message(ANUAL, email="m@x.com", referral="Jo\r\nana" + "x" * 300)
+        self.assertNotIn("\n", text)
+        self.assertNotIn("\r", text)
+        self.assertLessEqual(len(text.split("Indicação: ")[1]), 100 + 1)
+
     def test_message_without_session_asks_for_the_email_in_the_chat(self):
         text = build_message(ANUAL)
         self.assertIn("Plano: Anual (R$ 449,90)", text)

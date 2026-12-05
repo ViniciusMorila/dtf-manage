@@ -27,7 +27,7 @@ class LicenseSnapshot:
     server_now: str       # servidor_agora of the last successful validation
     validated_at: str     # local UTC clock at that validation
     high_water: str       # highest local UTC clock ever observed by the app
-    contact: dict = field(default_factory=dict)   # optional name/email/phone for the WhatsApp message
+    contact: dict = field(default_factory=dict)   # optional name/email/phone/referral for the WhatsApp message
 
 
 class DpapiProtector:
@@ -127,7 +127,7 @@ class LicenseStore:
             info = LicenseInfo.from_dict(data["license"])
             contact = data.get("contact")
             contact = {k: v[:254] for k, v in contact.items()
-                       if k in {"name", "email", "phone"} and isinstance(v, str)}                 if isinstance(contact, dict) else {}
+                       if k in {"name", "email", "phone", "referral"} and isinstance(v, str)}                 if isinstance(contact, dict) else {}
             snapshot = LicenseSnapshot(info, data["server_now"], data["validated_at"],
                                        data["high_water"], contact)
             if (data.get("v") != CACHE_VERSION or info is None

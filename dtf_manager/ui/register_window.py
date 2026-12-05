@@ -15,8 +15,8 @@ KEY_TEXT = "Criar conta e ativar chave"
 class RegisterWindow(QWidget):
     """Account creation. Starts the 7 day trial, or the plan of an activation key."""
 
-    # name, phone (digits), e-mail, password, activation key ("" for the trial)
-    submitted = Signal(str, str, str, str, str)
+    # name, phone (digits), e-mail, password, activation key ("" for the trial), referral ("" if none)
+    submitted = Signal(str, str, str, str, str, str)
     subscribe_requested = Signal()
     back_requested = Signal()
     closed = Signal()
@@ -51,9 +51,12 @@ class RegisterWindow(QWidget):
         self.password.setEchoMode(QLineEdit.EchoMode.Password)
         self.confirm = QLineEdit()
         self.confirm.setEchoMode(QLineEdit.EchoMode.Password)
+        self.referral = QLineEdit()
+        self.referral.setMaxLength(100)
+        self.referral.setPlaceholderText("Quem indicou você, se alguém indicou")
         for label, widget in [("Nome", self.name), ("Telefone com DDD", self.phone),
                               ("E-mail", self.email), ("Senha", self.password),
-                              ("Confirmar senha", self.confirm)]:
+                              ("Confirmar senha", self.confirm), ("Indicação (opcional)", self.referral)]:
             caption = QLabel(label)
             caption.setObjectName("fieldLabel")
             fields.addWidget(caption)
@@ -87,7 +90,8 @@ class RegisterWindow(QWidget):
         layout.addWidget(card)
         self.phone.textEdited.connect(self._mask_phone)
         self.key.textEdited.connect(self._mask_key)
-        for field in (self.name, self.phone, self.email, self.password, self.confirm, self.key):
+        for field in (self.name, self.phone, self.email, self.password, self.confirm, self.referral,
+                      self.key):
             field.returnPressed.connect(self._submit)
         self.has_key.toggled.connect(self._key_toggled)
         self.create.clicked.connect(self._submit)
@@ -146,12 +150,13 @@ class RegisterWindow(QWidget):
         key = format_key_mask(self.key.text()) if self.has_key.isChecked() else ""
         self.password.clear()
         self.confirm.clear()
+        referral = " ".join(self.referral.text().split())
         self.submitted.emit(self.name.text().strip(), phone, self.email.text().strip(),
-                            password, key)
+                            password, key, referral)
 
     def set_busy(self, busy, text="Criando conta..."):
         self._busy = busy
-        for widget in (self.name, self.phone, self.email, self.password, self.confirm,
+        for widget in (self.name, self.phone, self.email, self.password, self.confirm, self.referral,
                        self.has_key, self.key, self.subscribe, self.back):
             widget.setEnabled(not busy)
         self.create.setEnabled(not busy and not self._cooldown.active)

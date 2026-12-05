@@ -266,11 +266,13 @@ class ApplicationController(QObject):
             window.show_notice(WHATSAPP_MISSING)
             return
         window.set_busy(True)
-        # Plan and contact only: never a password, token or machine id.
+        # Plan and contact only: never a password, token or machine id. Phone and referral
+        # are the ones given when the account was created (kept in the session and the local cache).
         contact = self._contact_for_message()
         self._last_message = build_message(plan, name=contact.get("name", ""),
                                            email=contact.get("email", ""),
-                                           phone=contact.get("phone", ""))
+                                           phone=contact.get("phone", ""),
+                                           referral=contact.get("referral") or None)   # none: left out
         opened = self._open_url(build_url(number, self._last_message))
         window.show_guidance()
         window.show_notice(
@@ -358,7 +360,8 @@ class ApplicationController(QObject):
             return
         self._busy = True
         if email.strip().lower() != (self._last_email or "").strip().lower():
-            self._contact.pop("name", None)      # another account: do not greet the previous one
+            for key in ("name", "phone", "referral"):     # another account: nothing of the previous one
+                self._contact.pop(key, None)
         self._last_email = email
         self._contact["email"] = email.strip()
         self.login_window.set_busy(True)
@@ -371,15 +374,16 @@ class ApplicationController(QObject):
         self.license.cancel()
         self.login_window.reset_for_login("Entrar novamente criará uma nova sessão. A sessão anterior não será revogada por esta ação.")
 
-    def register(self, name, phone, email, password, key=""):
+    def register(self, name, phone, email, password, key="", referral=""):
         if self._busy or self._stopped or self._session_locked:
             return
         self._busy = True
         self._last_email = email
         self._register_with_key = bool(key)
-        self._contact.update({"name": name, "email": email.strip(), "phone": phone})
+        self._contact.update({"name": name, "email": email.strip(), "phone": phone,
+                              "referral": referral})
         self._pending_credentials = (email, password)
-        self.auth.register(name, phone, email, password, key or None)
+        self.auth.register(name, phone, email, password, key or None, referral or None)
 
     def _registered(self, _license):
         if self._stopped:
