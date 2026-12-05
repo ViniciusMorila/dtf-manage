@@ -6,6 +6,7 @@ from PySide6.QtWidgets import (
     QCheckBox, QFrame, QGridLayout, QHBoxLayout, QLabel, QPushButton, QVBoxLayout,
 )
 
+from dtf_manager.ui.thumbnails import thumbnail_pixmap
 from dtf_manager.ui.widgets.dimension_spinbox import DimensionSpinBox, EditableSpinBox
 
 
@@ -28,9 +29,9 @@ class ArtworkCard(QFrame):
         thumb.setAlignment(Qt.AlignmentFlag.AlignCenter)
         thumb.setFixedSize(44, 44)
         if file_path:
-            pixmap = QPixmap(str(file_path))
+            pixmap = thumbnail_pixmap(str(file_path), 44, 44)
             if not pixmap.isNull():
-                thumb.setPixmap(pixmap.scaled(44, 44, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation))
+                thumb.setPixmap(pixmap)
         layout.addWidget(thumb)
         content = QVBoxLayout()
         name_label = QLabel(name)

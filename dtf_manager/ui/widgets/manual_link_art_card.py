@@ -3,6 +3,7 @@ from PySide6.QtGui import QColor, QPainter, QPixmap
 from PySide6.QtWidgets import QCheckBox, QFrame, QGridLayout, QHBoxLayout, QLabel, QPushButton, QVBoxLayout
 
 from dtf_manager.models.imported_order import LinkedArt
+from dtf_manager.ui.thumbnails import thumbnail_pixmap
 from dtf_manager.ui.widgets.dimension_spinbox import DimensionSpinBox, EditableSpinBox
 
 
@@ -24,7 +25,7 @@ def transparent_preview(path: str, width: int = 180, height: int = 130, color_mo
     for y in range(0, height, square):
         for x in range(0, width, square):
             painter.fillRect(x, y, square, square, QColor("#241a20" if (x // square + y // square) % 2 else "#14100f"))
-    source = _recolor(QPixmap(path), color_mode)
+    source = _recolor(thumbnail_pixmap(path, width - 10, height - 10), color_mode)
     if not source.isNull():
         scaled = source.scaled(width - 10, height - 10, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation)
         painter.drawPixmap((width - scaled.width()) // 2, (height - scaled.height()) // 2, scaled)
@@ -67,10 +68,12 @@ class ManualLinkArtCard(QFrame):
         preview_column = QVBoxLayout()
         preview_column.setSpacing(8)
         preview_column.addWidget(preview, 0, Qt.AlignmentFlag.AlignHCenter)
-        browse = QPushButton("PROCURAR")
-        browse.setFixedWidth(120)
-        browse.clicked.connect(lambda: self.browse_requested.emit(index))
-        preview_column.addWidget(browse, 0, Qt.AlignmentFlag.AlignHCenter)
+        if art is None:                       # PROCURAR lives only under the empty box, once
+            browse = QPushButton("PROCURAR")
+            browse.setFixedWidth(120)
+            browse.clicked.connect(lambda: self.browse_requested.emit(index))
+            preview_column.addWidget(browse, 0, Qt.AlignmentFlag.AlignHCenter)
+            self.browse = browse
         preview_column.addStretch()
         layout.addLayout(preview_column)
         details = QVBoxLayout()

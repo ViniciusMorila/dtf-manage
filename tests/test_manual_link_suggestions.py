@@ -74,6 +74,99 @@ class SuggestionsAreaTests(PageBase):
         self.assertFalse(self.page.suggestions_scroll.isVisible())
 
 
+class SuggestionMatchingTests(PageBase):
+    def names(self):
+        grid = self.page.suggestions_grid
+        return [grid.itemAt(i).widget().text() for i in range(grid.count())]
+
+    def test_every_art_with_the_word_is_listed_not_only_the_first_twelve(self):
+        self.type_name("doom", 30)
+        self.assertEqual(len(self.names()), 30)
+
+    def test_accents_separators_and_word_order_do_not_hide_arts(self):
+        for name in ("Dr_Doom-frente", "DOOM costas", "Doctor Doom desenho", "Batman"):
+            make_image(self.folder / f"{name}.png")
+        self.page.set_artwork_folder(self.folder)
+        self.page.art_search.setText("doom")
+        self.page._search_timer.stop()
+        self.page._refresh_suggestions()
+        self.assertEqual(sorted(self.names()), ["DOOM costas", "Doctor Doom desenho", "Dr_Doom-frente"])
+        self.page.art_search.setText("frente doom")
+        self.page._search_timer.stop()
+        self.page._refresh_suggestions()
+        self.assertEqual(self.names(), ["Dr_Doom-frente"])
+
+    def test_names_that_start_with_the_text_come_first(self):
+        for name in ("A doom", "Doom b"):
+            make_image(self.folder / f"{name}.png")
+        self.page.set_artwork_folder(self.folder)
+        self.page.art_search.setText("doom")
+        self.page._search_timer.stop()
+        self.page._refresh_suggestions()
+        self.assertEqual(self.names(), ["Doom b", "A doom"])
+
+
+class EmptyArtBoxTests(PageBase):
+    def cards(self):
+        from dtf_manager.ui.widgets.manual_link_art_card import ManualLinkArtCard
+        layout = self.page.arts_list                           # old cards are only deleteLater()'d
+        return [layout.itemAt(i).widget() for i in range(layout.count())
+                if isinstance(layout.itemAt(i).widget(), ManualLinkArtCard)]
+
+    def test_after_choosing_an_art_a_new_empty_box_with_the_only_search_button_appears(self):
+        make_image(self.folder / "doom.png")
+        self.page._draft = [None]
+        self.page._rebuild_arts()
+        self.assertEqual(len(self.cards()), 1)
+        self.page._select_art_path(0, self.folder / "doom.png")
+        self.app.processEvents()
+        cards = self.cards()
+        self.assertEqual(len(cards), 2)
+        self.assertFalse(hasattr(cards[0], "browse"))          # the filled card has no PROCURAR
+        self.assertTrue(hasattr(cards[1], "browse"))
+        self.assertEqual(cards[1].preview.text(), "Nenhum arquivo escolhido")
+
+    def test_searching_in_the_trailing_box_adds_a_second_art(self):
+        for name in ("a", "b"):
+            make_image(self.folder / f"{name}.png")
+        self.page._draft = [None]
+        self.page._select_art_path(0, self.folder / "a.png")
+        self.page._select_art_path(1, self.folder / "b.png")     # index of the trailing box
+        self.assertEqual([art.file_name for art in self.page._draft], ["a.png", "b.png"])
+        self.assertEqual(len(self.cards()), 3)                    # and again an empty one
+
+    def test_the_trailing_box_is_not_an_unsaved_change(self):
+        make_image(self.folder / "a.png")
+        self.page._draft = [None]
+        self.page._select_art_path(0, self.folder / "a.png")
+        self.page._saved_draft = list(self.page._valid_draft())
+        self.assertFalse(self.page.has_unsaved_changes())
+
+
+class ThumbnailTests(PageBase):
+    def test_icons_arrive_from_the_background_loader_and_are_cached(self):
+        from PySide6.QtCore import QThreadPool
+        from dtf_manager.ui import thumbnails
+        self.type_name("doom", 6)
+        for _ in range(100):
+            self.app.processEvents()
+            if all(not button.icon().isNull() for button, _ in self.page._icon_buttons.values()):
+                break
+            QThreadPool.globalInstance().waitForDone(20)
+            self.page._thumbnails._pool.waitForDone(50)
+        self.assertTrue(all(not b.icon().isNull() for b, _ in self.page._icon_buttons.values()))
+        path = next(iter(self.page._icon_buttons.values()))[1]
+        small = thumbnails.thumbnail_image(str(path), 30, 30)
+        self.assertLessEqual(max(small.width(), small.height()), 30)
+
+    def test_results_of_an_old_list_are_ignored(self):
+        self.type_name("doom", 3)
+        old = self.page._icon_generation
+        self.page._clear_suggestions()
+        self.page._icon_ready((old, 0))                        # late answer: no error, nothing to fill
+        self.assertEqual(self.page._icon_buttons, {})
+
+
 class PointerLeavingTests(PageBase):
     """The list also closes when the mouse, after being over it, goes away (no click needed)."""
 

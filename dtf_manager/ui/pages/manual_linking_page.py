@@ -1,4 +1,6 @@
 from dataclasses import replace
+import time
+import unicodedata
 from pathlib import Path
 from uuid import uuid4
 
@@ -18,6 +20,7 @@ from dtf_manager.services.manual_link_service import (
 from dtf_manager.state.order_import_state import OrderImportState
 from dtf_manager.ui.widgets.manual_link_art_card import ManualLinkArtCard
 from dtf_manager.ui.widgets.manual_link_art_card import transparent_preview
+from dtf_manager.ui.thumbnails import ThumbnailLoader
 from dtf_manager.services.link_memory_service import ArtLinkMemoryService
 from dtf_manager.services.link_memory_repository import LinkMemoryStorageError
 
@@ -25,6 +28,15 @@ from dtf_manager.services.link_memory_repository import LinkMemoryStorageError
 # Suggestion cards are 118x116 with 8 px gaps: 2 rows = 248 px, 3 rows = 372 px (plus the grid margins).
 SUGGESTIONS_MIN_HEIGHT = 262
 SUGGESTIONS_MAX_HEIGHT = 390
+SUGGESTIONS_LIMIT = 60
+ART_INDEX_TTL = 60.0          # seconds the folder listing is reused
+
+
+def _fold(text: str) -> str:
+    """Lowercase, no accents, and _ - . as spaces: "Dr_DOOM-frente" is found by "doom frente"."""
+    plain = unicodedata.normalize("NFKD", text.casefold())
+    plain = "".join(ch for ch in plain if not unicodedata.combining(ch))
+    return " ".join(plain.replace("_", " ").replace("-", " ").replace(".", " ").split())
 
 
 class ManualLinkingPage(QWidget):
@@ -52,6 +64,12 @@ class ManualLinkingPage(QWidget):
         self._image_reply: QNetworkReply | None = None
         self._artwork_folder: Path | None = None
         self._art_files: tuple[Path, ...] | None = None
+        self._art_names: tuple[str, ...] = ()               # folded names, same order as _art_files
+        self._art_index_time = 0.0
+        self._icon_buttons: dict[int, tuple[QToolButton, Path]] = {}
+        self._icon_generation = 0
+        self._thumbnails = ThumbnailLoader(self)             # big arts are decoded off the UI thread
+        self._thumbnails.ready.connect(self._icon_ready)
         self._pointer_entered_list = False       # the suggestions close once the mouse has been over them and leaves
         self._network = QNetworkAccessManager(self)
         self._build_ui()
@@ -392,6 +410,10 @@ class ManualLinkingPage(QWidget):
             card.dimensions_changed.connect(self._change_dimensions)
             card.color_changed.connect(self._change_color)
             self.arts_list.addWidget(card)
+        if self._draft and self._draft[-1] is not None:        # always one empty box to search the next art
+            card = ManualLinkArtCard(len(self._draft), None)
+            card.browse_requested.connect(self._browse)
+            self.arts_list.addWidget(card)
         self.arts_list.addStretch()
 
     def _browse(self, index: int) -> None:
@@ -403,6 +425,12 @@ class ManualLinkingPage(QWidget):
             return
         self._select_art_path(index, Path(selected))
 
+    def _slot_for(self, index: int) -> int:
+        if index >= len(self._draft):                           # the trailing empty box
+            self._draft.append(None)
+            return len(self._draft) - 1
+        return index
+
     def _select_art_path(self, index: int, selected_path: Path) -> None:
         try:
             new_art = create_manual_linked_art(selected_path)
@@ -410,12 +438,14 @@ class ManualLinkingPage(QWidget):
             QMessageBox.warning(self, "Selecionar arte", str(error))
             return
         self._state.last_art_folder = str(selected_path.parent)
-        self._draft[index] = new_art
+        self._draft[self._slot_for(index)] = new_art
         self._rebuild_arts()
 
     def _ensure_art_index(self) -> None:
-        if self._art_files is not None:
+        # The folder walk is the slow part: reuse it, and look again only when it is old (new files).
+        if self._art_files is not None and time.monotonic() - self._art_index_time < ART_INDEX_TTL:
             return
+        self._art_index_time = time.monotonic()
         if not self._artwork_folder or not self._artwork_folder.is_dir():
             self._art_files = ()
             return
@@ -428,8 +458,12 @@ class ManualLinkingPage(QWidget):
             ))
         except (OSError, PermissionError):
             self._art_files = ()
+        self._art_names = tuple(_fold(path.stem) for path in self._art_files)
 
     def _clear_suggestions(self) -> None:
+        self._icon_generation += 1                            # late results of the old list are ignored
+        self._icon_buttons.clear()
+        self._thumbnails.cancel_pending()
         while self.suggestions_grid.count():
             child = self.suggestions_grid.takeAt(0)
             if child.widget():
@@ -495,17 +529,24 @@ class ManualLinkingPage(QWidget):
 
     def _refresh_suggestions(self) -> None:
         self._clear_suggestions()
-        query = self.art_search.text().strip().casefold()
-        if not query:
+        words = _fold(self.art_search.text()).split()
+        if not words:
             return
         self._ensure_art_index()
-        matches = [path for path in self._art_files or () if query in path.stem.casefold()][:12]
+        found = []
+        for path, name in zip(self._art_files or (), self._art_names):
+            if all(word in name for word in words):
+                found.append((0 if name.startswith(words[0]) else 1, path))
+        found.sort(key=lambda pair: pair[0])                    # names that start with the text first (stable)
+        matches = [path for _, path in found[:SUGGESTIONS_LIMIT]]
         for position, path in enumerate(matches):
             button = QToolButton()
             button.setObjectName("artSuggestion")
             button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextUnderIcon)
-            button.setIcon(QIcon(transparent_preview(str(path), 92, 76)))
             button.setIconSize(QSize(92, 76))
+            token = (self._icon_generation, position)
+            self._icon_buttons[position] = (button, path)
+            self._thumbnails.request(str(path), 170, 120, token)   # same file the card preview will need
             button.setText(path.stem)
             button.setToolTip(str(path))
             button.setFixedSize(118, 116)
@@ -514,6 +555,18 @@ class ManualLinkingPage(QWidget):
             self.suggestions_grid.addWidget(button, position // 4, position % 4)
         if matches:
             self.suggestions_scroll.show()
+
+    def _icon_ready(self, token) -> None:
+        """A thumbnail finished decoding: the (now cheap) icon goes onto its button."""
+        generation, position = token
+        entry = self._icon_buttons.get(position)
+        if generation != self._icon_generation or entry is None:
+            return
+        button, path = entry
+        try:
+            button.setIcon(QIcon(transparent_preview(str(path), 92, 76)))
+        except RuntimeError:                                  # the button was already replaced
+            pass
 
     def _add_suggested_art(self, path: Path) -> None:
         index = next((position for position, art in enumerate(self._draft) if art is None), None)
