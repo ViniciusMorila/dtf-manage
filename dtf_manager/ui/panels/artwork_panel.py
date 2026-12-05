@@ -1,11 +1,15 @@
 from pathlib import Path
 
-from PySide6.QtCore import Signal
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import QFrame, QLabel, QPushButton, QScrollArea, QVBoxLayout, QWidget
 from PIL import Image
 
 from dtf_manager.ui.widgets.artwork_card import ArtworkCard
 from dtf_manager.ui.widgets.summary_widget import SummaryWidget
+
+
+# Wide enough for a whole art card next to the vertical scrollbar, so the list only scrolls up and down.
+ARTWORK_PANEL_WIDTH = 398
 
 
 class ArtworkPanel(QFrame):
@@ -35,6 +39,7 @@ class ArtworkPanel(QFrame):
         scroll = QScrollArea()
         self._scroll = scroll
         scroll.setWidgetResizable(True)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         content = QWidget()
         self.cards = QVBoxLayout(content)
         self.cards.setContentsMargins(0, 2, 4, 2)

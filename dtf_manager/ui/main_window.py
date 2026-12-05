@@ -14,7 +14,7 @@ from PySide6.QtWidgets import QApplication, QFileDialog, QFrame, QHBoxLayout, QI
 
 from dtf_manager.core.constants import APP_NAME, ICON_FILE
 from dtf_manager.core.version import APP_VERSION
-from dtf_manager.ui.panels.artwork_panel import ArtworkPanel
+from dtf_manager.ui.panels.artwork_panel import ARTWORK_PANEL_WIDTH, ArtworkPanel
 from dtf_manager.ui.panels.project_settings_panel import ProjectSettingsPanel
 from dtf_manager.ui.styles import APP_STYLE, THEME
 from dtf_manager.ui.widgets.roll_view import RollView
@@ -125,11 +125,13 @@ class MainWindow(QMainWindow):
         menu = QMenu(self.account_button)
         self.subscribe_action = menu.addAction("Assinar...")
         self.renew_action = menu.addAction("Renovar licença (inserir chave)...")
+        self.link_memory_action = menu.addAction("Memória de vínculos")      # third option
         self.plans_action = menu.addAction("Ver planos no site...")
         self.plans_action.setVisible(False)
         self.subscribe_action.triggered.connect(self.subscribe_requested)
         self.renew_action.triggered.connect(self.renew_requested)
         self.plans_action.triggered.connect(self.plans_requested)
+        self.link_memory_action.triggered.connect(self._open_link_memory)
         self.account_button.setMenu(menu)
         self.logout_button = QPushButton("Sair da conta")
         self.logout_button.clicked.connect(self.logout_requested)
@@ -277,7 +279,6 @@ class MainWindow(QMainWindow):
         self.art_controller.set_folder(settings.folder_path)
         self.order_import_state.changed.connect(self.art_controller.schedule_recalc)
         settings.set_finalize_enabled(self.stock_controller.has_future)
-        settings.link_memory_requested.connect(self._open_link_memory)
         settings.continue_operation_requested.connect(self._continue_active_operation)
         settings.cancel_operation_requested.connect(self._cancel_active_operation)
         main_layout.addWidget(settings)
@@ -286,7 +287,7 @@ class MainWindow(QMainWindow):
         self.artwork_panel = artwork
         # Keep enough room for the artwork controls while allowing a 57 cm roll
         # to be shown completely at 100% on common 1366 px displays.
-        artwork.setFixedWidth(375)
+        artwork.setFixedWidth(ARTWORK_PANEL_WIDTH)
         settings.folder_selected.connect(lambda folder: self._set_artwork_folder(artwork, folder))
         artwork.artwork_added.connect(
             lambda file_path, width, height, quantity: self._add_to_roll(
@@ -404,14 +405,7 @@ class MainWindow(QMainWindow):
         if operation is None:
             self.settings.set_active_operation(None)
             return
-        from datetime import datetime
-
-        meta = operation.metadata
-        updated = datetime.fromisoformat(operation.updated_at.replace("Z", "+00:00")).astimezone()
-        self.settings.set_active_operation(
-            f"{meta.order_count} pedidos\n{meta.linked_count} vinculados · "
-            f"{meta.unlinked_count} não vinculados\nAtualizado em {updated:%d/%m/%Y %H:%M}"
-        )
+        self.settings.set_active_operation(f"{operation.metadata.order_count} pedidos")
 
     def _continue_active_operation(self) -> None:
         if self.active_operation is None:
@@ -948,7 +942,7 @@ class MainWindow(QMainWindow):
         header.addWidget(zoom_in)
         header.addWidget(fit)
         self.clear_roll_button = QPushButton("LIMPAR ROLO")
-        self.clear_roll_button.setObjectName("iconButton")
+        self.clear_roll_button.setObjectName("primaryButton")          # same color as IMPORT PEDIDO
         self.clear_roll_button.setToolTip("Remove todas as artes do rolo e da lista de artes.")
         self.clear_roll_button.clicked.connect(self._clear_roll)
         header.addWidget(self.clear_roll_button)

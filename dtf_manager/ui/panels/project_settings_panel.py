@@ -16,7 +16,6 @@ class ProjectSettingsPanel(QFrame):
     history_requested = Signal()
     add_artwork_requested = Signal()
     import_orders_requested = Signal()
-    link_memory_requested = Signal()
     continue_operation_requested = Signal()
     cancel_operation_requested = Signal()
 
@@ -95,9 +94,6 @@ class ProjectSettingsPanel(QFrame):
         actions.addWidget(self.import_orders_button)
         actions.addWidget(add_artwork)
         layout.addLayout(actions)
-        memory_button = QPushButton("MEMÓRIA DE VÍNCULOS")
-        memory_button.clicked.connect(self.link_memory_requested)
-        layout.addWidget(memory_button)
         global_title = QLabel("CONFIGURACOES GLOBAIS")
         global_title.setObjectName("panelTitle")
         layout.addWidget(global_title)
