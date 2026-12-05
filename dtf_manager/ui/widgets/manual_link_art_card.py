@@ -93,11 +93,17 @@ class ManualLinkArtCard(QFrame):
             self.quantity.setValue(art.copies_per_product)
             fields.addWidget(QLabel("Largura"), 0, 0)
             fields.addWidget(QLabel("Altura"), 0, 1)
-            fields.addWidget(QLabel("Quantidade"), 0, 2)
+            fields.addWidget(QLabel("Estampas por 1 produto"), 0, 2)
             fields.addWidget(self.width, 1, 0)
             fields.addWidget(self.height, 1, 1)
             fields.addWidget(self.quantity, 1, 2)
             details.addLayout(fields)
+            self.warning_label = QLabel()
+            self.warning_label.setObjectName("warningNote")
+            self.warning_label.setStyleSheet("color: #e69b45;")
+            self.warning_label.setWordWrap(True)
+            self.warning_label.hide()
+            details.addWidget(self.warning_label)
             self.proportional = QCheckBox("Manter proporção")
             self.proportional.setChecked(True)
             details.addWidget(self.proportional)
@@ -118,6 +124,11 @@ class ManualLinkArtCard(QFrame):
             layout.addLayout(details, 1)
         else:
             layout.addStretch()
+
+    def set_warnings(self, messages) -> None:
+        """Warnings only inform: they never block or change anything."""
+        self.warning_label.setText("\n".join(messages))
+        self.warning_label.setVisible(bool(messages))
 
     def eventFilter(self, watched, event) -> bool:
         if hasattr(self, "color_button"):

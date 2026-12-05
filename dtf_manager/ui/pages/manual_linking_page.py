@@ -17,6 +17,10 @@ from dtf_manager.models.active_operation import ManualLinkingSessionSnapshot
 from dtf_manager.services.manual_link_service import (
     ManualLinkQueue, ManualLinkValidationError, create_manual_linked_art,
 )
+from dtf_manager.services.art_quantity_review import (
+    KIT_CONFIRM_TEXT, KIT_CONFIRM_TITLE, ORDER_QUANTITY_WARNING, equals_order_quantity,
+    looks_like_kit, variation_mismatch_warning,
+)
 from dtf_manager.state.order_import_state import OrderImportState
 from dtf_manager.ui.widgets.manual_link_art_card import ManualLinkArtCard
 from dtf_manager.ui.widgets.manual_link_art_card import transparent_preview
@@ -57,6 +61,8 @@ class ManualLinkingPage(QWidget):
         self._session_active = False
         self._draft: list[LinkedArt | None] = []
         self._saved_draft: list[LinkedArt] = []
+        self._memories: tuple = ()
+        self._cards: list = []
         self._last_saved_arts: list[LinkedArt] = []
         self._linked_in_session: set[str] = set()
         self._skipped_item_ids: set[str] = set()
@@ -331,6 +337,7 @@ class ManualLinkingPage(QWidget):
             return
         self._saved_draft = list(item.linked_arts)
         self._draft = list(item.linked_arts) or [None]
+        self._memories = self._read_memories()
         values = {
             "Nome do produto": item.product_name,
             "SKU": item.sku,
@@ -402,14 +409,17 @@ class ManualLinkingPage(QWidget):
             child = self.arts_list.takeAt(0)
             if child.widget():
                 child.widget().deleteLater()
+        self._cards = []
         for index, art in enumerate(self._draft):
             card = ManualLinkArtCard(index, art)
+            self._cards.append(card)
             card.browse_requested.connect(self._browse)
             card.remove_requested.connect(self._remove_art)
             card.quantity_changed.connect(self._change_quantity)
             card.dimensions_changed.connect(self._change_dimensions)
             card.color_changed.connect(self._change_color)
             self.arts_list.addWidget(card)
+        self._refresh_quantity_feedback()
         if self._draft and self._draft[-1] is not None:        # always one empty box to search the next art
             card = ManualLinkArtCard(len(self._draft), None)
             card.browse_requested.connect(self._browse)
@@ -589,6 +599,45 @@ class ManualLinkingPage(QWidget):
         art = self._draft[index]
         if art is not None:
             self._draft[index] = replace(art, copies_per_product=max(1, quantity))
+            self._refresh_quantity_feedback()
+
+    def _read_memories(self) -> tuple:
+        try:
+            memories = self._memory_service.list_memories()
+        except (LinkMemoryStorageError, OSError):
+            return ()
+        return tuple(memories) if isinstance(memories, (tuple, list)) else ()
+
+    def _refresh_quantity_feedback(self) -> None:
+        """Warnings 3a / 3c. Information only: they never block or change anything."""
+        item = self._current_item()
+        if item is None:
+            return
+        for index, art in enumerate(self._draft):
+            if art is None or index >= len(self._cards):
+                continue
+            messages = []
+            if equals_order_quantity(art.copies_per_product, item.product_quantity):
+                messages.append(ORDER_QUANTITY_WARNING)
+            if art.file_reference:
+                mismatch = variation_mismatch_warning(
+                    self._memories, item.listing_id, art.file_reference,
+                    item.sku, item.variation_raw, art.copies_per_product)
+                if mismatch:
+                    messages.append(mismatch)
+            self._cards[index].set_warnings(messages)
+
+    def _confirm_kit_quantity(self, item: ImportedOrderItem) -> bool:
+        """Warning 3b: asked at SALVAR, never stored. True = keep 1 per product."""
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Icon.Question)
+        box.setWindowTitle(KIT_CONFIRM_TITLE)
+        box.setText(KIT_CONFIRM_TEXT)
+        confirm = box.addButton("Confirmar", QMessageBox.ButtonRole.AcceptRole)
+        change = box.addButton("Mudar quantidade", QMessageBox.ButtonRole.RejectRole)
+        box.setDefaultButton(change)
+        box.exec()
+        return box.clickedButton() is confirm
 
     def _change_dimensions(self, index: int, width_cm: float, height_cm: float) -> None:
         art = self._draft[index]
@@ -637,6 +686,10 @@ class ManualLinkingPage(QWidget):
                 "Escolha pelo menos uma arte ou use PULAR POR ENQUANTO."
                 if not self._review_mode else "Escolha pelo menos uma arte para este produto.",
             )
+            return
+        if (any(art.copies_per_product == 1 for art in arts)
+                and looks_like_kit(item.sku, item.product_name)
+                and not self._confirm_kit_quantity(item)):
             return
         try:
             updated = self._state.update_item_links(item.id, arts)

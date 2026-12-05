@@ -4,6 +4,7 @@ from dataclasses import replace
 from pathlib import Path
 
 from PIL import Image
+from PIL.PngImagePlugin import PngInfo
 
 from dtf_manager.models.imported_order import LinkedArt
 from dtf_manager.services.art_folder_listing import list_art_files
@@ -30,7 +31,9 @@ def make_art(folder: Path, relative: str, same_as: Path | None = None) -> Path:
         path.write_bytes(Path(same_as).read_bytes())
     else:
         _shade[0] += 7
-        Image.new("RGB", (16 + _shade[0] % 5, 16), (_shade[0] % 256, 40, 90)).save(path)
+        info = PngInfo()
+        info.add_text("n", "x" * _shade[0] * 50)       # strictly growing: every file has a distinct byte size
+        Image.new("RGB", (16, 16), (_shade[0] % 256, 40, 90)).save(path, pnginfo=info)
     return path
 
 

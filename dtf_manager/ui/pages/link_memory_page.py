@@ -1,10 +1,11 @@
 from PySide6.QtCore import Signal
 from PySide6.QtWidgets import (
-    QAbstractItemView, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMessageBox,
+    QAbstractItemView, QDialog, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMessageBox,
     QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
 from dtf_manager.models.link_memory import ArtLinkMemory
+from dtf_manager.services.art_quantity_review import HIGH_QUANTITY, review_memories
 from dtf_manager.services.link_memory_repository import (
     LinkMemoryStorageError, ProductLinkMemoryRepository,
 )
@@ -29,6 +30,11 @@ class LinkMemoryPage(QWidget):
         title.setObjectName("sectionTitle")
         header.addWidget(title)
         header.addStretch()
+        review = QPushButton("REVISAR QUANTIDADES")
+        review.setToolTip("Relatório somente leitura de quantidades por produto suspeitas")
+        review.clicked.connect(self.show_quantity_review)
+        self.review_button = review
+        header.addWidget(review)
         clear = QPushButton("LIMPAR MEMÓRIA DE VÍNCULOS")
         clear.setObjectName("removeButton")
         clear.clicked.connect(self._clear_all)
@@ -128,3 +134,50 @@ class LinkMemoryPage(QWidget):
         except LinkMemoryStorageError as error:
             QMessageBox.warning(self, "Memória de vínculos", str(error))
         self.refresh()
+
+    def show_quantity_review(self) -> None:
+        dialog = QuantityReviewDialog(self._repository.list_all(), self)
+        dialog.exec()
+
+
+class QuantityReviewDialog(QDialog):
+    """Read-only report: it never writes to the memory."""
+    HEADERS = ("SKU", "VARIAÇÃO", "ARQUIVO DA ESTAMPA", "QTD. SALVA")
+
+    def __init__(self, memories, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("Revisão de quantidades por produto")
+        self.resize(900, 640)
+        report = review_memories(memories)
+        layout = QVBoxLayout(self)
+        note = QLabel("Somente leitura. Nada é alterado aqui; corrija pela tela de vínculo.")
+        note.setObjectName("muted")
+        layout.addWidget(note)
+        self.tables = (
+            self._section(layout, "Mesma estampa com quantidades diferentes entre variações do mesmo anúncio",
+                          report.inconsistent),
+            self._section(layout, f"SKU com cara de kit e quantidade 1, ou quantidade ≥ {HIGH_QUANTITY}",
+                          report.suspicious),
+        )
+        close = QPushButton("FECHAR")
+        close.clicked.connect(self.accept)
+        layout.addWidget(close)
+
+    def _section(self, layout, title: str, rows) -> QTableWidget:
+        label = QLabel(f"{title} ({len(rows)})")
+        label.setObjectName("panelTitle")
+        layout.addWidget(label)
+        table = QTableWidget(len(rows), len(self.HEADERS))
+        table.setHorizontalHeaderLabels(self.HEADERS)
+        table.verticalHeader().hide()
+        table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        table.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
+        table.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)
+        for row, value in enumerate(rows):
+            for column, text in enumerate((value.sku, value.variation, value.file_name,
+                                           str(value.copies_per_product))):
+                cell = QTableWidgetItem(text)
+                cell.setToolTip(value.file_reference if column == 2 else text)
+                table.setItem(row, column, cell)
+        layout.addWidget(table, 1)
+        return table

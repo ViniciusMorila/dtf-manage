@@ -6,6 +6,7 @@ from uuid import uuid4
 
 from dtf_manager.models.imported_order import ImportedOrderItem, LinkedArt
 from dtf_manager.models.link_memory import ArtLinkMemory, ProductLinkIdentity, RememberedArt
+from dtf_manager.services.art_quantity_review import QuantityChange, plan_quantity_change
 from dtf_manager.services.link_memory_repository import ProductLinkMemoryRepository
 
 
@@ -100,3 +101,42 @@ class ArtLinkMemoryService:
                 color_mode=remembered.color_mode,
             ))
         return MemoryLinkMatch("matched", tuple(resolved))
+
+    def list_memories(self) -> tuple[ArtLinkMemory, ...]:
+        return self.repository.list_all()
+
+    def plan_quantity_for_art(self, listing_id: str, file_reference: str,
+                              new_quantity: int) -> list[QuantityChange]:
+        """Read only: what "apply to every variation of this art" would change."""
+        return plan_quantity_change(self.repository.list_all(), listing_id, file_reference, new_quantity)
+
+    def apply_quantity_changes(self, changes: list[QuantityChange]) -> Path | None:
+        """Backs the database up (dated copy) and then writes only copies_per_product.
+        Returns the backup path (None for a repository without a database file)."""
+        if not changes:
+            return None
+        backup = backup_database(getattr(getattr(self.repository, "database", None), "path", None))
+        self.repository.update_quantities(changes)
+        return backup
+
+
+def backup_database(db_path: Path | None) -> Path | None:
+    """Consistent dated copy next to the database, e.g. dtf_manager-20261205-101500.db."""
+    if db_path is None or not Path(db_path).exists():
+        return None
+    import sqlite3
+    db_path = Path(db_path)
+    stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+    target = db_path.with_name(f"{db_path.stem}-{stamp}{db_path.suffix}")
+    counter = 1
+    while target.exists():
+        target = db_path.with_name(f"{db_path.stem}-{stamp}-{counter}{db_path.suffix}")
+        counter += 1
+    source = sqlite3.connect(db_path, timeout=10)
+    destination = sqlite3.connect(target)
+    try:
+        source.backup(destination)
+    finally:
+        destination.close()
+        source.close()
+    return target

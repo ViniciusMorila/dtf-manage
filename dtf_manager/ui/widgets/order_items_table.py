@@ -4,6 +4,7 @@ from PySide6.QtNetwork import QNetworkAccessManager, QNetworkReply, QNetworkRequ
 from PySide6.QtWidgets import QAbstractItemView, QLabel, QTableWidget, QTableWidgetItem
 
 from dtf_manager.models.imported_order import ImportedOrderItem
+from dtf_manager.services.art_quantity_review import arts_count_text
 
 
 class OrderItemsTable(QTableWidget):
@@ -12,8 +13,8 @@ class OrderItemsTable(QTableWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setObjectName("orderItemsTable")
-        self.setColumnCount(7)
-        self.setHorizontalHeaderLabels(("IMAGEM", "PRODUTO", "PEDIDO", "SKU", "VARIAÇÃO", "QTD.", "STATUS"))
+        self.setColumnCount(8)
+        self.setHorizontalHeaderLabels(("IMAGEM", "PRODUTO", "PEDIDO", "SKU", "VARIAÇÃO", "QTD.", "ESTAMPAS", "STATUS"))
         self.verticalHeader().hide()
         self.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
         self.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
@@ -26,6 +27,7 @@ class OrderItemsTable(QTableWidget):
         self.setColumnWidth(3, 210)
         self.setColumnWidth(4, 210)
         self.setColumnWidth(5, 65)
+        self.setColumnWidth(6, 170)
         self.horizontalHeader().setStretchLastSection(True)
         self._network = QNetworkAccessManager(self)
         self._image_urls: dict[int, str] = {}
@@ -52,10 +54,8 @@ class OrderItemsTable(QTableWidget):
             self.setCellWidget(row, 0, image)
             if item.product_image_url:
                 self._image_urls[row] = item.product_image_url
-            art_count = len(item.linked_arts)
             linked_label = "VINCULADO"
-            if item.link_status == "linked" and art_count:
-                linked_label += f" · {art_count} arte" if art_count == 1 else f" · {art_count} artes"
+            if item.link_status == "linked" and item.linked_arts:
                 methods = {art.link_method for art in item.linked_arts}
                 origin = (
                     "MEMÓRIA" if methods == {"memory"}
@@ -70,14 +70,15 @@ class OrderItemsTable(QTableWidget):
                 item.sku,
                 item.variation_raw,
                 str(item.product_quantity),
+                arts_count_text(item),
                 linked_label if item.link_status == "linked" else "NÃO VINCULADO",
             )
             for column, value in enumerate(values, start=1):
                 cell = QTableWidgetItem(value)
                 cell.setToolTip(value)
-                if column in (5, 6):
+                if column in (5, 6, 7):
                     cell.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
-                if column == 6:
+                if column == 7:
                     cell.setData(Qt.ItemDataRole.UserRole, item.link_status)
                     cell.setForeground(QBrush(QColor("#54c98a" if item.link_status == "linked" else "#e69b45")))
                     if item.link_status == "linked" and item.linked_arts:

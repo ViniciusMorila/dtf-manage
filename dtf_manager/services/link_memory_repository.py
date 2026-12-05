@@ -146,6 +146,26 @@ class ProductLinkMemoryRepository:
             self._reindex()
             raise
 
+    def update_quantities(self, changes) -> None:
+        """Only copies_per_product of the given (memory_id, position, file_reference) arts changes."""
+        from dataclasses import replace
+        previous = dict(self._by_key)
+        wanted = {(c.memory_id, c.position, c.file_reference): c.new_quantity for c in changes}
+        for key, memory in list(self._by_key.items()):
+            arts = tuple(
+                replace(art, copies_per_product=wanted.get(
+                    (memory.id, position, art.file_reference), art.copies_per_product))
+                for position, art in enumerate(memory.arts))
+            if arts != memory.arts:
+                self._by_key[key] = replace(memory, arts=arts)
+        self._reindex()
+        try:
+            self._persist()
+        except LinkMemoryStorageError:
+            self._by_key = previous
+            self._reindex()
+            raise
+
     def delete_by_identity(self, identity: ProductLinkIdentity) -> bool:
         previous = dict(self._by_key)
         removed = self._by_key.pop(build_product_memory_key(identity), None)
@@ -281,6 +301,19 @@ class SqliteProductLinkMemoryRepository:
                     [(memory.id, position, art.file_name, art.file_reference, art.relative_path,
                       art.width_cm, art.height_cm, art.copies_per_product, art.color_mode)
                      for position, art in enumerate(memory.arts)],
+                )
+        except OSError:
+            raise
+        except Exception as error:
+            raise LinkMemoryStorageError("Não foi possível salvar a memória de vínculos.") from error
+
+    def update_quantities(self, changes) -> None:
+        """Only the quantity column of the given (memory_id, file_reference) arts changes."""
+        try:
+            with self.database.transaction() as db:
+                db.executemany(
+                    "UPDATE product_link_arts SET quantity=? WHERE memory_id=? AND position=? AND file_reference=?",
+                    [(c.new_quantity, c.memory_id, c.position, c.file_reference) for c in changes],
                 )
         except OSError:
             raise
