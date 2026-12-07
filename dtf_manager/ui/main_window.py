@@ -16,7 +16,9 @@ from dtf_manager.core.constants import APP_NAME, ICON_FILE
 from dtf_manager.core.version import APP_VERSION
 from dtf_manager.ui.panels.artwork_panel import ARTWORK_PANEL_WIDTH, ArtworkPanel
 from dtf_manager.ui.panels.project_settings_panel import ProjectSettingsPanel
+from dtf_manager.ui import themes
 from dtf_manager.ui.styles import APP_STYLE, THEME
+from dtf_manager.ui.theme_menu import ThemesMenu
 from dtf_manager.ui.widgets.roll_view import RollView
 from dtf_manager.ui.widgets.artwork_setup_dialog import ArtworkSetupDialog
 from dtf_manager.services.export_service import ExportService
@@ -102,6 +104,7 @@ class MainWindow(QMainWindow):
         self._authentication_logout = False
         self._build_license_status()
         self.order_import_state.changed.connect(self._checkpoint_current_operation)
+        themes.notifier.changed.connect(self._theme_changed)
         self._refresh_active_operation_card()
         if self.link_memory_repository.load_warning:
             self.statusBar().showMessage(self.link_memory_repository.load_warning, 15000)
@@ -128,12 +131,15 @@ class MainWindow(QMainWindow):
         self.link_memory_action = menu.addAction("Memória de vínculos")      # third option
         self.plans_action = menu.addAction("Ver planos no site...")
         self.plans_action.setVisible(False)
+        self.themes_menu = ThemesMenu(menu)           # last item; nothing above it changed
         self.subscribe_action.triggered.connect(self.subscribe_requested)
         self.renew_action.triggered.connect(self.renew_requested)
         self.plans_action.triggered.connect(self.plans_requested)
         self.link_memory_action.triggered.connect(self._open_link_memory)
+        self.account_button.setObjectName("headButton")
         self.account_button.setMenu(menu)
         self.logout_button = QPushButton("Sair da conta")
+        self.logout_button.setObjectName("headButton")
         self.logout_button.clicked.connect(self.logout_requested)
         corner = self._corner = QWidget(self.menuBar())
         row = QHBoxLayout(corner)
@@ -146,6 +152,17 @@ class MainWindow(QMainWindow):
                        self.logout_button):
             row.addWidget(widget)
         self.menuBar().setCornerWidget(corner, Qt.Corner.TopRightCorner)
+
+    def _theme_changed(self, _theme_id: str) -> None:
+        """Things painted by hand (tables, greeting) pick the new colors; nothing is reloaded."""
+        self._render_account_header()
+        for tab in (getattr(self, "stock_tab", None), getattr(self, "prints_tab", None)):
+            if tab is not None:
+                tab._structure = None            # forces the rows to be painted again with the new colors
+        for controller in (getattr(self, "stock_controller", None), getattr(self, "art_controller", None)):
+            if controller is not None:
+                controller.refresh()
+        self.update()
 
     def set_user_name(self, name):
         """First name for the greeting; unknown means no greeting."""
@@ -175,7 +192,7 @@ class MainWindow(QMainWindow):
         greeting = f"Olá, {escape(name, quote=False)}" if name else ""
         if info is not None and name and info.plano != "TESTE":
             plan = escape(f"({info.plan_name})", quote=False)
-            greeting += f' <span style="color: {THEME["GOLD"]};">{plan}</span>'
+            greeting += f' <span style="color: {THEME["PLAN"]};">{plan}</span>'
         self.greeting_label.setText(greeting)
         self.greeting_label.setVisible(bool(greeting))
         if info is None:

@@ -6,6 +6,8 @@ from PySide6.QtWidgets import (
     QTableWidget, QTableWidgetItem, QVBoxLayout,
 )
 
+from dtf_manager.ui.styles import THEME
+
 HEADERS = ("DIA DA SEMANA", "DATA E HORA", "DOCUMENTO", "COMPRIMENTO USADO", "VALOR DO PROJETO", "")
 TRASH_COLUMN = len(HEADERS) - 1
 TRASH_WIDTH = 48
@@ -164,7 +166,7 @@ class ExportHistoryDialog(QDialog):
                 item = QTableWidgetItem(text)
                 item.setFlags(Qt.ItemFlag.ItemIsEnabled)                 # not selectable, never deleted
                 item.setFont(bold)
-                item.setBackground(QBrush(QColor("#2a1a35")))
+                item.setBackground(QBrush(QColor(THEME["CARD"])))
                 if 3 <= column <= 4:
                     item.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
                 self.table.setItem(row, column, item)

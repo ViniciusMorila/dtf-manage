@@ -9,27 +9,33 @@ from PySide6.QtWidgets import (
     QPushButton, QStackedWidget, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
+from dtf_manager.ui.styles import THEME
 from dtf_manager.utils.stock_names import normalize_name
 
-NEGATIVE = QColor("#ff5a75")
-WARNING = QColor("#e69b45")            # amber: futuro greater than zero
-OK_GREEN = QColor("#54c98a")
-ZERO = QColor("#5b5154")               # weak gray for zeros
-NORMAL = QColor("#f4eef0")
-NEGATIVE_BG = QColor("#3a0d17")
-HOVER_BG = QColor("#2e0f18")
-TOTAL_BG = QColor("#191217")
+# Palette of the stock tables. These are QColor objects shared with art_stock_tab, so a theme change
+# updates them IN PLACE (refresh_palette) and every importer sees the new colors.
+_PALETTE = {
+    "NEGATIVE": "ERROR", "WARNING": "AMBER", "OK_GREEN": "GREEN", "ZERO": "ZERO", "NORMAL": "TEXT",
+    "NEGATIVE_BG": "NEG_SOFT", "HOVER_BG": "WINE_SOFT", "TOTAL_BG": "CARD", "CARD_BORDER": "BORDER",
+    "PAGE_BG": "BG", "ROW_DARK": "PANEL", "ROW_LIGHT": "CARD", "HEADER_BG": "CARD", "HEADER_FG": "MUTED",
+}
+NEGATIVE = QColor(); WARNING = QColor(); OK_GREEN = QColor(); ZERO = QColor(); NORMAL = QColor()
+NEGATIVE_BG = QColor(); HOVER_BG = QColor(); TOTAL_BG = QColor(); CARD_BORDER = QColor()
+PAGE_BG = QColor(); ROW_DARK = QColor(); ROW_LIGHT = QColor(); HEADER_BG = QColor(); HEADER_FG = QColor()
+
+
+def refresh_palette() -> None:
+    for name, token in _PALETTE.items():
+        globals()[name].setNamedColor(THEME[token])
+
+
+refresh_palette()
+
 HEADER_ROWS = 2                 # row 0: COR | TAM. | ESTOQUE | FUTURO | SALDO, row 1: gap
 GAP_HEIGHT = 10                 # blank row between two color boxes
 CARD_RADIUS = 10
-CARD_BORDER = QColor("#33232b")
-PAGE_BG = QColor("#08060a")
 COLUMNS = ("COR", "TAM.", "ESTOQUE", "FUTURO", "SALDO")
 STOCK_COLUMN = 2
-ROW_DARK = QColor("#110c10")
-ROW_LIGHT = QColor("#191217")
-HEADER_BG = QColor("#191217")
-HEADER_FG = QColor("#a89aa1")
 BASE_ROLE = Qt.ItemDataRole.UserRole + 1     # the background an item has without hover
 
 # shirt color name -> (background, text). Unknown colors get a neutral box.
@@ -540,7 +546,7 @@ class StockTab(QWidget):
                 if column != 3:
                     cell.setForeground(QBrush(text))
             if background.lightness() > 140:      # the ✓/✗ needs darker tones on light shirts
-                mark.setForeground(QBrush(QColor("#1d7a45") if covered else QColor("#b3202e")))
+                mark.setForeground(QBrush(QColor(THEME["OK_ON_LIGHT"]) if covered else QColor(THEME["ERR_ON_LIGHT"])))
         del blocker
         self.separation_stack.setCurrentWidget(
             self.separation_table if snapshot.separation else self.empty_label)

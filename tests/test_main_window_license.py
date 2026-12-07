@@ -146,8 +146,8 @@ class MainWindowLicenseTests(unittest.TestCase):
         w.set_license_state(info(plano="VITALICIO", data_expiracao=None, dias_restantes=None,
                                  vitalicia=True))
         self.assertEqual(self.plain(greeting), "Olá, Vinicius (Vitalício)")
-        self.assertIn(THEME["GOLD"], greeting.text())                      # only the plan is gold
-        self.assertNotIn(THEME["GOLD"], greeting.text().split("<span")[0])
+        self.assertIn(THEME["PLAN"], greeting.text())                      # only the plan is colored
+        self.assertNotIn(THEME["PLAN"], greeting.text().split("<span")[0])
         self.assertFalse(label.isVisible())
 
     def test_the_greeting_never_renders_markup_coming_from_the_name_or_plan(self):
@@ -189,7 +189,7 @@ class MainWindowLicenseTests(unittest.TestCase):
         self.assertEqual(received, ["subscribe", "renew", "site"])
         self.assertEqual([a.text() for a in self.window.account_button.menu().actions()],
                          ["Assinar...", "Renovar licença (inserir chave)...", "Memória de vínculos",
-                          "Ver planos no site..."])
+                          "Ver planos no site...", "Temas"])      # Temas is the only new item, last
         self.assertFalse(self.window.plans_action.isVisible())
         self.window.set_payment_site(True)
         self.assertTrue(self.window.plans_action.isVisible())

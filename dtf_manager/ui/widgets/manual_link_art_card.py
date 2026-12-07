@@ -3,6 +3,7 @@ from PySide6.QtGui import QColor, QPainter, QPixmap
 from PySide6.QtWidgets import QCheckBox, QFrame, QGridLayout, QHBoxLayout, QLabel, QPushButton, QVBoxLayout
 
 from dtf_manager.models.imported_order import LinkedArt
+from dtf_manager.ui.styles import THEME
 from dtf_manager.ui.thumbnails import thumbnail_pixmap
 from dtf_manager.ui.widgets.dimension_spinbox import DimensionSpinBox, EditableSpinBox
 
@@ -24,7 +25,7 @@ def transparent_preview(path: str, width: int = 180, height: int = 130, color_mo
     square = 12
     for y in range(0, height, square):
         for x in range(0, width, square):
-            painter.fillRect(x, y, square, square, QColor("#241a20" if (x // square + y // square) % 2 else "#14100f"))
+            painter.fillRect(x, y, square, square, QColor(THEME["CARD"] if (x // square + y // square) % 2 else THEME["BG"]))
     source = _recolor(thumbnail_pixmap(path, width - 10, height - 10), color_mode)
     if not source.isNull():
         scaled = source.scaled(width - 10, height - 10, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation)
@@ -100,7 +101,6 @@ class ManualLinkArtCard(QFrame):
             details.addLayout(fields)
             self.warning_label = QLabel()
             self.warning_label.setObjectName("warningNote")
-            self.warning_label.setStyleSheet("color: #e69b45;")
             self.warning_label.setWordWrap(True)
             self.warning_label.hide()
             details.addWidget(self.warning_label)

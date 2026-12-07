@@ -8,7 +8,7 @@ from dtf_manager.core import app_mutex
 from dtf_manager.core.constants import APP_NAME, ICON_FILE
 from dtf_manager.core.config import ConfigError, no_auth_allowed
 from dtf_manager.core.version import APP_VERSION
-from dtf_manager.ui.styles import APP_STYLE
+from dtf_manager.ui import themes
 
 
 def _set_app_user_model_id() -> None:
@@ -35,7 +35,8 @@ def run_application(*, development_no_auth=False) -> int:
     QCoreApplication.setApplicationVersion(APP_VERSION)
     app_mutex.acquire()           # lets the installer detect (and close) a running app
     app.setStyle("Fusion")
-    app.setStyleSheet(APP_STYLE)
+    themes.install_title_bar_painter(app)
+    themes.apply_saved_theme()      # the saved theme is applied before any window is built
     app.setFont(QFont("Segoe UI", 10))
     try:
         controller = ApplicationController(app, development_no_auth=development_no_auth)

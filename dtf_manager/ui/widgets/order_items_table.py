@@ -5,6 +5,7 @@ from PySide6.QtWidgets import QAbstractItemView, QLabel, QTableWidget, QTableWid
 
 from dtf_manager.models.imported_order import ImportedOrderItem
 from dtf_manager.services.art_quantity_review import arts_count_text
+from dtf_manager.ui.styles import THEME
 
 
 class OrderItemsTable(QTableWidget):
@@ -80,7 +81,7 @@ class OrderItemsTable(QTableWidget):
                     cell.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
                 if column == 7:
                     cell.setData(Qt.ItemDataRole.UserRole, item.link_status)
-                    cell.setForeground(QBrush(QColor("#54c98a" if item.link_status == "linked" else "#e69b45")))
+                    cell.setForeground(QBrush(QColor(THEME["GREEN"] if item.link_status == "linked" else THEME["AMBER"])))
                     if item.link_status == "linked" and item.linked_arts:
                         count = len(item.linked_arts)
                         cell.setToolTip(f"{count} arte" if count == 1 else f"{count} artes")
