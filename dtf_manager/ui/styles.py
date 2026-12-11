@@ -244,7 +244,7 @@ QTabBar::tab { background: @ELEV@; color: @TEXT@; padding: 7px 16px; border: 1px
 QTabBar::tab:selected { color: @ON_WINE@; background: @WINE@; }
 QTabBar::tab:hover:!selected { border-color: @WINE@; }
 QTableWidget#stockTable { background: @BG@; border: 0; }
-QTableWidget#artStockTable, QTableWidget#artSeparationTable, QTableWidget#finalizeArtTable, QTableWidget#artMatchesTable { background: @PANEL@; alternate-background-color: @ALT_ROW@; border: 1px solid @BORDER@; border-radius: 8px; outline: 0; }
+QTableWidget#separationSummary, QTableWidget#artStockTable, QTableWidget#artSeparationTable, QTableWidget#finalizeArtTable, QTableWidget#artMatchesTable { background: @PANEL@; alternate-background-color: @ALT_ROW@; border: 1px solid @BORDER@; border-radius: 8px; outline: 0; }
 QTableWidget#artStockTable::item, QTableWidget#artSeparationTable::item { font-size: 14px; }
 QTableWidget#artStockTable QLineEdit { background: @ELEV@; color: @TEXT@; border: 2px solid @WINE_LIGHT@; font-size: 15px; font-weight: 700; padding: 0 4px; }
 QFrame#summaryCard { background: @PANEL@; border: 1px solid @BORDER@; border-radius: 10px; }
@@ -255,6 +255,19 @@ QLabel#stockHint { color: @TEXT@; font-size: 13px; font-weight: 600; }
 QLabel#quickBanner { color: @WINE_LIGHT@; background: @WINE_SOFT@; border: 1px solid @WINE@; border-radius: 6px; padding: 8px 12px; font-size: 13px; font-weight: 700; }
 QPushButton#quickCountButton { border-color: @WINE@; }
 QPushButton#quickCountButton:checked { background: @WINE@; border-color: @WINE_LIGHT@; color: @ON_WINE@; }
+QWidget#separationTab { background: @BG@; }
+QListWidget#separationSelector { background: @PANEL@; border: 1px solid @BORDER@; border-radius: 8px; outline: 0; padding: 4px; }
+QListWidget#separationSelector::item { padding: 8px 10px; border-radius: 5px; color: @TEXT@; }
+QListWidget#separationSelector::item:hover { background: @WINE_SOFT@; }
+QListWidget#separationSelector::item:selected { background: @WINE@; color: @ON_WINE@; }
+QFrame#sepPanelTop { background: @CARD@; border: 1px solid @WINE@; border-radius: 10px; }
+QLabel#sepPhoto { background: @BG@; border: 1px solid @BORDER@; border-radius: 8px; color: @MUTED@; }
+QFrame#sepColorBlock { background: @PANEL@; border: 1px solid @BORDER@; border-radius: 10px; }
+QFrame#sepSizeCell { background: @FIELD@; border: 1px solid @BORDER@; border-radius: 8px; }
+QFrame#sepSizeCell[dim="true"] { border-color: @BORDER@; }
+QLabel#sepSizeName { color: @MUTED@; font-size: 11px; font-weight: 700; }
+QLabel#sepSizeValue { color: @HI@; font-size: 22px; font-weight: 700; }
+QLabel#sepSizeValue[dim="true"] { color: @DISABLED@; font-weight: 400; }
 QTableWidget#stockTable QLineEdit { background: @ELEV@; color: @TEXT@; border: 2px solid @WINE_LIGHT@; font-size: 15px; font-weight: 700; padding: 0 4px; }
 """
 
