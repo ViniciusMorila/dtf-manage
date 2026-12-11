@@ -247,6 +247,18 @@ class StockService:
             for order in orders for item in order.items)
         return sum(n - 1 for n in counts.values() if n > 1)
 
+    def classification_context(self) -> tuple:
+        """Read-only snapshot of what `classify_item` needs: (colors, sizes, color_map, size_map,
+        sku_colors). Lets other screens read colors and sizes with the SAME rules as the stock."""
+        with self.repository.tx() as db:
+            colors, sizes, color_map, size_map = self._maps(db)
+            sku_colors = self.repository.sku_colors(db)
+        return colors, sizes, color_map, size_map, sku_colors
+
+    def classify_item(self, item, context) -> _Unresolved:
+        _, _, color_map, size_map, sku_colors = context
+        return self._classify(item, color_map, size_map, sku_colors)
+
     def _classify(self, item, color_map, size_map, sku_colors) -> _Unresolved:
         parsed = parse_variation(item.variation_raw, set(size_map))
         sku_norm = normalize_name(item.sku)
