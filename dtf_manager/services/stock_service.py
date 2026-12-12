@@ -328,7 +328,8 @@ class StockService:
             needs_color=needs_color, needs_size=needs_size,
             color_hint=first.color_hint, reason=reason,
             image_url=next((e.item.product_image_url for e in entries
-                            if e.item.product_image_url), "") or "")
+                            if e.item.product_image_url), "") or "",
+            color_id=next((e.color_id for e in entries if e.color_id is not None), None))
 
     def commit_import(self, prep: Preparation, decisions: dict, file_name: str,
                       file_hash: str) -> ImportResult:

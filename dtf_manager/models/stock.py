@@ -103,6 +103,7 @@ class ValidationLine:
     color_hint: str       # unrecognized/ambiguous text found in the Variação, if any
     reason: str
     image_url: str = ""   # product image link from the spreadsheet, if any
+    color_id: "int | None" = None   # color already identified (so the window can show it)
 
 
 @dataclass(frozen=True, slots=True)
