@@ -213,6 +213,7 @@ class SqliteProductLinkMemoryRepository:
     def __init__(self, database: DTFDatabase, legacy_path: Path | None = None):
         self.database = database
         self.load_warning: str | None = None
+        self._legacy_path = legacy_path
         if legacy_path is not None:
             self._migrate_legacy(legacy_path)
 
@@ -335,6 +336,23 @@ class SqliteProductLinkMemoryRepository:
     def clear(self) -> None:
         with self.database.transaction() as db:
             db.execute("DELETE FROM product_link_memory")
+        # an old JSON memory would be imported again on the next start, undoing the clear
+        if self._legacy_path is not None:
+            self._retire_legacy(self._legacy_path)
+
+    @staticmethod
+    def _retire_legacy(legacy_path: Path) -> None:
+        """Keeps the old file (renamed) but stops it from being read as memory."""
+        try:
+            if legacy_path.exists():
+                target = legacy_path.with_name(legacy_path.name + ".migrated")
+                counter = 1
+                while target.exists():
+                    target = legacy_path.with_name(f"{legacy_path.name}.migrated-{counter}")
+                    counter += 1
+                legacy_path.replace(target)
+        except OSError:
+            pass
 
     def _migrate_legacy(self, legacy_path: Path) -> None:
         with self.database.transaction() as db:
@@ -348,3 +366,4 @@ class SqliteProductLinkMemoryRepository:
             return
         for memory in legacy.list_all():
             self.upsert(memory)
+        self._retire_legacy(legacy_path)

@@ -24,7 +24,7 @@ from dtf_manager.ui.widgets.artwork_setup_dialog import ArtworkSetupDialog
 from dtf_manager.services.export_service import ExportService
 from dtf_manager.state.order_import_state import OrderImportState
 from dtf_manager.ui.pages.orders_dashboard import OrdersDashboard
-from dtf_manager.services.art_directory_scanner import ArtDirectoryError, scan_art_directory
+from dtf_manager.services.art_directory_scanner import ArtDirectoryError
 from dtf_manager.services.automatic_art_linker import auto_link_orders
 from dtf_manager.ui.widgets.automatic_link_summary_dialog import AutomaticLinkSummaryDialog
 from dtf_manager.ui.pages.manual_linking_page import ManualLinkingPage
@@ -754,18 +754,19 @@ class MainWindow(QMainWindow):
         self.orders_dashboard.set_auto_linking(True)
         QApplication.processEvents()
         try:
-            candidates = scan_art_directory(folder)
+            # only the link memory feeds the automatic link (no guessing from file names)
             outcome = auto_link_orders(
                 self.order_import_state.imported_orders,
-                candidates,
+                (),
                 self.link_memory_service,
                 str(folder),
             )
-            if not candidates and outcome.memory_linked_count == 0:
+            if outcome.memory_linked_count == 0:
                 QMessageBox.information(
                     self,
                     "Vinculação automática",
-                    "Nenhuma arte compatível foi encontrada nesta pasta.",
+                    "Nenhum item tem vínculo na memória. Vincule manualmente: o vínculo fica "
+                    "salvo e será usado nas próximas importações.",
                 )
                 return
             self.order_import_state.apply_auto_link(outcome.orders, outcome.results)

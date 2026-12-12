@@ -133,7 +133,13 @@ def auto_link_orders(
     candidates: tuple[ArtCandidate, ...],
     memory_service: ArtLinkMemoryService | None = None,
     arts_root: str | None = None,
+    match_by_filename: bool = False,
 ) -> AutomaticLinkOutcome:
+    """Links the items automatically.
+
+    By default ONLY the link memory (what the user linked by hand) is used. Guessing an art from
+    the files' names is opt-in (`match_by_filename`): it is not saved anywhere, so clearing the
+    memory could never undo it."""
     results: list[AutoLinkResult] = []
     updated_orders: list[ImportedOrder] = []
     for order in orders:
@@ -162,6 +168,12 @@ def auto_link_orders(
                     continue
                 if memory_match.status == "memory_file_missing":
                     memory_diagnostic = "memory_file_missing"
+            if not match_by_filename:
+                results.append(replace(
+                    _result(item, "not_found", "low", (), "No link memory for this product"),
+                    memory_diagnostic=memory_diagnostic))
+                updated_items.append(item)
+                continue
             matches, result = find_automatic_art_match(item, candidates)
             if memory_diagnostic:
                 result = replace(result, memory_diagnostic=memory_diagnostic)

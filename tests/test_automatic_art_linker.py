@@ -112,7 +112,8 @@ class AutomaticArtLinkerTests(unittest.TestCase):
         candidate = art("SKU123.png")
         value = item("SKU123")
         outcome = auto_link_orders(
-            [ImportedOrder("order", "ORDER-1", None, None, None, [value])], (candidate,)
+            [ImportedOrder("order", "ORDER-1", None, None, None, [value])], (candidate,),
+            match_by_filename=True,
         )
         linked = outcome.orders[0].items[0].linked_arts[0]
         self.assertEqual("SKU123.png", linked.file_name)
