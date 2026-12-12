@@ -256,10 +256,6 @@ QLabel#quickBanner { color: @WINE_LIGHT@; background: @WINE_SOFT@; border: 1px s
 QPushButton#quickCountButton { border-color: @WINE@; }
 QPushButton#quickCountButton:checked { background: @WINE@; border-color: @WINE_LIGHT@; color: @ON_WINE@; }
 QWidget#separationTab { background: @BG@; }
-QListWidget#separationSelector { background: @PANEL@; border: 1px solid @BORDER@; border-radius: 8px; outline: 0; padding: 4px; }
-QListWidget#separationSelector::item { padding: 8px 10px; border-radius: 5px; color: @TEXT@; }
-QListWidget#separationSelector::item:hover { background: @WINE_SOFT@; }
-QListWidget#separationSelector::item:selected { background: @WINE@; color: @ON_WINE@; }
 QFrame#sepPanelTop { background: @CARD@; border: 1px solid @WINE@; border-radius: 10px; }
 QLabel#sepPhoto { background: @BG@; border: 1px solid @BORDER@; border-radius: 8px; color: @MUTED@; }
 QFrame#sepColorBlock { background: @PANEL@; border: 1px solid @BORDER@; border-radius: 10px; }

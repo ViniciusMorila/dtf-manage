@@ -1,21 +1,20 @@
 """Aba "Separação": what to separate per art, per color and per size, from the imported spreadsheet.
 
 Only shows a SeparationReport (services/separation_service.py); every rule lives there. Top: one row
-per art (already grouped), biggest first. Bottom: a selector with the art names; choosing one opens
-ONLY that art's panel. Colors come from the application theme through the stylesheet (no color here).
+per art (already grouped), biggest first. Click a row (or use the arrows): the bottom shows ONLY that art, with its
+photo, name and total on the left and its colors/sizes on the right. Colors come from the application theme through the stylesheet (no color here).
 """
 from PySide6.QtCore import QSize, Qt
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import (
-    QAbstractItemView, QFrame, QHBoxLayout, QHeaderView, QLabel, QListWidget, QListWidgetItem,
-    QScrollArea, QSplitter, QStackedLayout, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
+    QAbstractItemView, QFrame, QHBoxLayout, QHeaderView, QLabel, QScrollArea, QSplitter, QStackedLayout, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
 from dtf_manager.services.separation_service import ArtGroup, SeparationReport
 from dtf_manager.ui.thumbnails import thumbnail_pixmap
 
 THUMB = 48
-PHOTO = 280
+PHOTO = 280          # largest side of the photo box; the box shrinks to the picture
 IMAGE_COLUMN, NAME_COLUMN, TOTAL_COLUMN = 0, 1, 2
 EMPTY_TEXT = "Importe a planilha da UpSeller (aba DTF) para ver o que separar por estampa."
 
@@ -86,31 +85,25 @@ class SeparationTab(QWidget):
         self.summary.itemSelectionChanged.connect(self._summary_selected)
         split.addWidget(self.summary)
 
-        bottom = QWidget()
-        bottom_layout = QHBoxLayout(bottom)
+        # Bottom: the art (photo, name, total) on the left and its colors/sizes on the right.
+        self.panel_holder = QWidget()
+        bottom_layout = QHBoxLayout(self.panel_holder)
         bottom_layout.setContentsMargins(0, 6, 0, 0)
         bottom_layout.setSpacing(14)
-        selector_column = QVBoxLayout()
-        caption = QLabel("ESTAMPAS")
-        caption.setObjectName("summaryTitle")
-        selector_column.addWidget(caption)
-        self.selector = QListWidget()
-        self.selector.setObjectName("separationSelector")
-        self.selector.setFixedWidth(300)
-        self.selector.setUniformItemSizes(True)
-        self.selector.currentRowChanged.connect(self._selector_changed)
-        selector_column.addWidget(self.selector, 1)
-        bottom_layout.addLayout(selector_column)
+        self.left_layout = QVBoxLayout()
+        bottom_layout.addLayout(self.left_layout)
         self.panel_scroll = QScrollArea()
         self.panel_scroll.setWidgetResizable(True)
         self.panel_scroll.setFrameShape(QFrame.Shape.NoFrame)
-        self.panel_holder = QWidget()
-        self.panel_layout = QVBoxLayout(self.panel_holder)
+        right_holder = QWidget()
+        self.panel_layout = QVBoxLayout(right_holder)
         self.panel_layout.setContentsMargins(0, 0, 8, 0)
         self.panel_layout.setSpacing(10)
-        self.panel_scroll.setWidget(self.panel_holder)
+        self.panel_scroll.setWidget(right_holder)
         bottom_layout.addWidget(self.panel_scroll, 1)
-        split.addWidget(bottom)
+        self.panel_holder.setMinimumHeight(320)          # the open art is never squeezed out
+        self.summary.setMinimumHeight(140)
+        split.addWidget(self.panel_holder)
         split.setStretchFactor(0, 2)
         split.setStretchFactor(1, 3)
         outer.addWidget(split, 1)
@@ -147,7 +140,6 @@ class SeparationTab(QWidget):
         self._syncing = True
         try:
             self.summary.setRowCount(0)
-            self.selector.clear()
             self._paths = {}
             self.summary.setRowCount(len(self._groups))
             for row, group in enumerate(self._groups):
@@ -164,9 +156,6 @@ class SeparationTab(QWidget):
                 total.setFont(font)
                 for column, cell in enumerate((image, name, total)):
                     self.summary.setItem(row, column, cell)
-                entry = QListWidgetItem(f"{group.name}  ·  {_number(group.total)}")
-                entry.setToolTip(group.name)
-                self.selector.addItem(entry)
                 if group.file_reference:
                     self._paths.setdefault(group.file_reference, []).append(row)
                     self._apply_thumbnail(row, group.file_reference)
@@ -197,7 +186,6 @@ class SeparationTab(QWidget):
         self._syncing = True
         try:
             self.summary.selectRow(row)
-            self.selector.setCurrentRow(row)
         finally:
             self._syncing = False
         self._open_panel(row)
@@ -209,22 +197,22 @@ class SeparationTab(QWidget):
         if rows:
             self._select(self._groups[rows[0].row()].key)
 
-    def _selector_changed(self, row: int) -> None:
-        if self._syncing or not 0 <= row < len(self._groups):
-            return
-        self._select(self._groups[row].key)
-
     def current_key(self) -> str | None:
         return self._selected_key
 
     # ---- the panel of one art ----------------------------------------------------------------------
-    def _clear_panel(self) -> None:
-        while self.panel_layout.count():
-            item = self.panel_layout.takeAt(0)
+    @staticmethod
+    def _empty(layout) -> None:
+        while layout.count():
+            item = layout.takeAt(0)
             widget = item.widget()
             if widget is not None:
                 widget.setParent(None)
                 widget.deleteLater()
+
+    def _clear_panel(self) -> None:
+        self._empty(self.left_layout)
+        self._empty(self.panel_layout)
 
     def _open_panel(self, row: int) -> None:
         self._clear_panel()
@@ -233,7 +221,8 @@ class SeparationTab(QWidget):
             return
         group = self._groups[row]
         self._selected_key = group.key
-        self.panel_layout.addWidget(self._panel_top(group))
+        self.left_layout.addWidget(self._panel_top(group))
+        self.left_layout.addStretch()
         if group.warnings:
             warning = QLabel("\n".join(group.warnings))
             warning.setObjectName("pendingWarning")
@@ -251,14 +240,15 @@ class SeparationTab(QWidget):
         layout.setSpacing(16)
         photo = QLabel()
         photo.setObjectName("sepPhoto")
-        photo.setFixedSize(PHOTO, PHOTO)
         photo.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        pixmap = thumbnail_pixmap(group.file_reference, PHOTO - 12, PHOTO - 12) if group.file_reference else None
+        pixmap = thumbnail_pixmap(group.file_reference, PHOTO, PHOTO) if group.file_reference else None
         if pixmap is not None and not pixmap.isNull():
             photo.setPixmap(pixmap)
+            photo.setFixedSize(pixmap.width() + 12, pixmap.height() + 12)   # box = the picture only
         else:
             photo.setText("Sem imagem" if group.file_reference else "Sem estampa")
-        layout.addWidget(photo)
+            photo.setFixedSize(PHOTO // 2, PHOTO // 2)
+        layout.addWidget(photo, 0, Qt.AlignmentFlag.AlignTop)
         info = QVBoxLayout()
         name = QLabel(group.name)
         name.setObjectName("sectionTitle")
@@ -271,7 +261,11 @@ class SeparationTab(QWidget):
         total.setObjectName("summaryValue")
         info.addWidget(total)
         info.addStretch()
-        layout.addLayout(info, 1)
+        info_holder = QWidget()
+        info_holder.setFixedWidth(190)
+        info_holder.setLayout(info)
+        info.setContentsMargins(0, 0, 0, 0)
+        layout.addWidget(info_holder)
         return box
 
     @staticmethod

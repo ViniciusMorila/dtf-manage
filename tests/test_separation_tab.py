@@ -62,16 +62,15 @@ class SeparationTabTests(unittest.TestCase):
 
     def test_only_the_chosen_art_panel_is_open_and_the_previous_one_goes_away(self):
         self.tab.render(self.report())
-        self.assertEqual(0, self.tab.selector.currentRow())
+        self.assertEqual(0, self.tab.summary.selectionModel().selectedRows()[0].row())
         first = " ".join(texts(self.tab.panel_holder))
         self.assertIn("Grande", first)
         self.assertNotIn("Pequena", first)
-        self.tab.selector.setCurrentRow(1)
+        self.tab.summary.selectRow(1)
         self.app.processEvents()
         second = " ".join(texts(self.tab.panel_holder))
         self.assertIn("Pequena", second)
         self.assertNotIn("Grande", second)
-        self.assertEqual(1, self.tab.summary.selectionModel().selectedRows()[0].row())   # list and table agree
         self.tab.summary.selectRow(0)
         self.assertIn("Grande", " ".join(texts(self.tab.panel_holder)))
 
@@ -89,14 +88,14 @@ class SeparationTabTests(unittest.TestCase):
 
     def test_selection_is_kept_when_the_data_is_refreshed(self):
         self.tab.render(self.report())
-        self.tab.selector.setCurrentRow(1)
+        self.tab.summary.selectRow(1)
         pequena = self.tab.current_key()
         self.tab.render(self.report())
         self.assertEqual(pequena, self.tab.current_key())
 
     def test_warnings_are_visible_and_unlinked_group_is_clear(self):
         self.tab.render(self.report())
-        self.tab.selector.setCurrentRow(2)
+        self.tab.summary.selectRow(2)
         self.app.processEvents()
         panel = " ".join(texts(self.tab.panel_holder))
         self.assertIn("Sem estampa vinculada", panel)
@@ -110,7 +109,7 @@ class SeparationTabTests(unittest.TestCase):
         self.addCleanup(lambda: themes.apply_theme("vinho", persist=False))
         themes.apply_theme("rosa", persist=False)
         sheet = self.app.styleSheet()
-        for name in ("separationTab", "separationSelector", "sepColorBlock", "sepSizeValue", "separationSummary"):
+        for name in ("separationTab", "sepColorBlock", "sepSizeValue", "separationSummary"):
             self.assertIn(name, sheet)
         self.assertIn(styles.THEME["WINE"], sheet)
 
