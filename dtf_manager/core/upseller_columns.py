@@ -22,3 +22,12 @@ REQUIRED_UPSELLER_COLUMNS = (
     UPSELLER_COLUMNS["product_quantity"],
 )
 
+
+# Optional columns: read when the export has them, never required. The current UpSeller export
+# (12 columns + fiscal ones) has neither of them; these are the names such an export may use.
+OPTIONAL_UPSELLER_COLUMNS = {
+    "customer_name": ("Nome do Comprador", "Comprador", "Nome do Cliente", "Cliente",
+                      "Nome do Destinatário", "Destinatário", "Nome do Recebedor", "Nome Completo"),
+    "order_date": ("Data do Pedido", "Data de Criação do Pedido", "Data de Criação",
+                   "Data de Pagamento", "Data"),
+}

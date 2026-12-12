@@ -9,10 +9,13 @@ from openpyxl import load_workbook
 from openpyxl.cell.cell import Cell
 from openpyxl.utils.exceptions import InvalidFileException
 
-from dtf_manager.core.upseller_columns import REQUIRED_UPSELLER_COLUMNS, UPSELLER_COLUMNS
+from dtf_manager.core.upseller_columns import (
+    OPTIONAL_UPSELLER_COLUMNS, REQUIRED_UPSELLER_COLUMNS, UPSELLER_COLUMNS,
+)
 from dtf_manager.mappers.upseller_import_mapper import InvalidOrderRowError, map_upseller_row
 from dtf_manager.models.imported_order import ImportedOrder, ImportedOrderItem
 from dtf_manager.utils.spreadsheet_values import normalize_header
+from dtf_manager.utils.stock_names import normalize_name
 
 
 LOGGER = logging.getLogger(__name__)
@@ -103,6 +106,21 @@ def parse_xlsx(path: Path) -> list[dict[str, Any]]:
         workbook.close()
 
 
+def _optional_text(row: dict[str, Any], key: str) -> str | None:
+    """First filled value among the optional header names of `key` (case and accents ignored)."""
+    wanted = [normalize_name(name) for name in OPTIONAL_UPSELLER_COLUMNS[key]]
+    by_name = {normalize_name(header): value for header, value in row.items()}
+    for name in wanted:
+        value = by_name.get(name)
+        if hasattr(value, "strftime"):
+            return value.strftime("%d/%m/%Y %H:%M") if getattr(value, "hour", 0) or getattr(value, "minute", 0) \
+                else value.strftime("%d/%m/%Y")
+        text = "" if value is None else " ".join(str(value).split())
+        if text:
+            return text
+    return None
+
+
 def group_order_items(items: Iterable[ImportedOrderItem], rows: Iterable[dict[str, Any]]) -> list[ImportedOrder]:
     groups: OrderedDict[str, tuple[str, list[ImportedOrderItem], dict[str, Any]]] = OrderedDict()
     for item, row in zip(items, rows):
@@ -124,6 +142,8 @@ def group_order_items(items: Iterable[ImportedOrderItem], rows: Iterable[dict[st
             platform=optional("platform"),
             store_name=optional("store_name"),
             items=grouped_items,
+            customer_name=_optional_text(row, "customer_name"),
+            order_date=_optional_text(row, "order_date"),
         ))
     return orders
 

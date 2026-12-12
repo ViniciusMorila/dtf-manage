@@ -41,3 +41,5 @@ class ImportedOrder:
     platform: str | None
     store_name: str | None
     items: list[ImportedOrderItem] = field(default_factory=list)
+    customer_name: str | None = None      # only when the export has such a column
+    order_date: str | None = None         # idem, kept as text
