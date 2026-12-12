@@ -255,6 +255,10 @@ QLabel#stockHint { color: @TEXT@; font-size: 13px; font-weight: 600; }
 QLabel#quickBanner { color: @WINE_LIGHT@; background: @WINE_SOFT@; border: 1px solid @WINE@; border-radius: 6px; padding: 8px 12px; font-size: 13px; font-weight: 700; }
 QPushButton#quickCountButton { border-color: @WINE@; }
 QPushButton#quickCountButton:checked { background: @WINE@; border-color: @WINE_LIGHT@; color: @ON_WINE@; }
+QWidget#filterTab { background: @BG@; }
+QLineEdit#filterSearch { font-size: 15px; padding: 10px 12px; }
+QFrame#filterCard { background: transparent; border: 0; }
+QDialog#imagePreviewDialog { background: @BG@; }
 QTableWidget#stockTable QLineEdit { background: @ELEV@; color: @TEXT@; border: 2px solid @WINE_LIGHT@; font-size: 15px; font-weight: 700; padding: 0 4px; }
 """
 
