@@ -6,6 +6,7 @@ from PySide6.QtWidgets import (
 
 from dtf_manager.models.link_memory import ArtLinkMemory
 from dtf_manager.services.art_quantity_review import HIGH_QUANTITY, review_memories
+from dtf_manager.services.fresh_start_service import FreshStartError, FreshStartService
 from dtf_manager.services.link_memory_repository import (
     LinkMemoryStorageError, ProductLinkMemoryRepository,
 )
@@ -13,11 +14,15 @@ from dtf_manager.services.link_memory_repository import (
 
 class LinkMemoryPage(QWidget):
     back_requested = Signal()
+    fresh_start_done = Signal(object)         # FreshStartResult: the window forgets what it had loaded
 
-    def __init__(self, repository: ProductLinkMemoryRepository, parent=None):
+    def __init__(self, repository: ProductLinkMemoryRepository, parent=None,
+                 fresh_start: FreshStartService | None = None, is_busy=None):
         super().__init__(parent)
         self.setObjectName("linkMemoryPage")
         self._repository = repository
+        self._fresh_start = fresh_start
+        self._is_busy = is_busy or (lambda: False)
         self._visible_memories: tuple[ArtLinkMemory, ...] = ()
         layout = QVBoxLayout(self)
         layout.setContentsMargins(24, 20, 24, 20)
@@ -35,7 +40,9 @@ class LinkMemoryPage(QWidget):
         review.clicked.connect(self.show_quantity_review)
         self.review_button = review
         header.addWidget(review)
-        clear = QPushButton("LIMPAR MEMÓRIA DE VÍNCULOS")
+        clear = QPushButton("LIMPAR MEMÓRIA DE VÍNCULOS" if fresh_start is None else "LIMPAR E RECOMEÇAR DO ZERO")
+        clear.setToolTip("Apaga os vínculos e tudo o que faz o app lembrar de pedidos antigos"
+                         if fresh_start is not None else "Apaga todos os vínculos aprendidos")
         clear.setObjectName("removeButton")
         clear.clicked.connect(self._clear_all)
         header.addWidget(clear)
@@ -117,7 +124,64 @@ class LinkMemoryPage(QWidget):
             QMessageBox.warning(self, "Memória de vínculos", str(error))
         self.refresh()
 
+    # ---- "recomeço do zero" -----------------------------------------------------------
+    def _ask(self, title: str, text: str, ok_text: str) -> bool:
+        """One confirmation window (Cancel is the default). Tests replace this method."""
+        box = QMessageBox(QMessageBox.Icon.Warning, title, text, parent=self)
+        ok = box.addButton(ok_text, QMessageBox.ButtonRole.DestructiveRole)
+        cancel = box.addButton("CANCELAR", QMessageBox.ButtonRole.RejectRole)
+        box.setDefaultButton(cancel)
+        box.exec()
+        return box.clickedButton() is ok
+
+    def _fresh_start_flow(self) -> None:
+        if self._is_busy():
+            QMessageBox.information(
+                self, "Recomeçar do zero",
+                "Há uma operação em curso (importação, vinculação, montagem ou exportação). "
+                "Aguarde terminar e tente de novo.")
+            return
+        try:
+            plan = self._fresh_start.plan()
+        except FreshStartError as error:
+            QMessageBox.warning(self, "Recomeçar do zero", str(error))
+            return
+        if plan.is_empty:
+            QMessageBox.information(self, "Recomeçar do zero", "Não há nada para limpar.")
+            return
+        listing = "\n".join(f"  • {line}" for line in plan.lines())
+        warning = ""
+        if plan.active_operations:
+            warning = (f"\nATENÇÃO: há uma operação em andamento ({plan.active_orders} pedidos, "
+                       f"{plan.active_linked_items} itens vinculados). Ela será CANCELADA.\n")
+        first = (f"Será apagado:\n{listing}\n{warning}\n"
+                 "Pedidos antigos passarão a ser tratados como NOVOS, sem nenhuma arte.\n"
+                 "O estoque (níveis e movimentações), as artes, as cores, os tamanhos e as "
+                 "configurações NÃO são apagados.\n\n"
+                 "Antes de apagar, o app faz uma cópia de segurança dos dados. Sem ela, esta "
+                 "ação não tem volta.")
+        if not self._ask("Limpar e recomeçar do zero", first, "CONTINUAR"):
+            return
+        if not self._ask("Confirmação final",
+                         "Tem certeza? Esta ação é irreversível sem a cópia de segurança.",
+                         "SIM, APAGAR TUDO"):
+            return
+        try:
+            result = self._fresh_start.execute()
+        except FreshStartError as error:
+            QMessageBox.warning(self, "Recomeçar do zero", str(error))
+            self.refresh()
+            return
+        self.refresh()
+        self.fresh_start_done.emit(result)
+        QMessageBox.information(
+            self, "Recomeço concluído",
+            f"Tudo limpo. Cópia de segurança em:\n{result.backup_path}")
+
     def _clear_all(self) -> None:
+        if self._fresh_start is not None:
+            self._fresh_start_flow()
+            return
         if not self._repository.list_all():
             return
         answer = QMessageBox.warning(
