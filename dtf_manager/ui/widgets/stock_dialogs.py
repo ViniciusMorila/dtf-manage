@@ -233,6 +233,11 @@ class ValidationDialog(QDialog):
                                            line.variation or "—", line.shirts), start=1):
                 self.table.setItem(row, column, _item(text))
             color = self._combo(self._color_items(), enabled=line.needs_color)
+            if not line.needs_color:
+                known = next((c.name for c in self._colors if c.id == line.color_id), None)
+                color.setItemText(0, f"{known} (já identificada)" if known
+                                  else "já identificada")
+                color.setToolTip("A cor deste item já foi identificada; falta só o tamanho.")
             color.activated.connect(lambda _i, r=row: self._color_chosen(r))
             self.color_boxes.append(color)
             self.table.setCellWidget(row, 5, color)

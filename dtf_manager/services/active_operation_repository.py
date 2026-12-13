@@ -48,6 +48,7 @@ def _decode_order(raw) -> ImportedOrder:
     return ImportedOrder(
         raw["id"], raw["platform_order_number"], raw.get("upseller_order_number"),
         raw.get("platform"), raw.get("store_name"), items,
+        raw.get("customer_name"), raw.get("order_date"),
     )
 
 

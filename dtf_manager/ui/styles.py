@@ -264,6 +264,10 @@ QFrame#sepSizeCell[dim="true"] { border-color: @BORDER@; }
 QLabel#sepSizeName { color: @MUTED@; font-size: 11px; font-weight: 700; }
 QLabel#sepSizeValue { color: @HI@; font-size: 22px; font-weight: 700; }
 QLabel#sepSizeValue[dim="true"] { color: @DISABLED@; font-weight: 400; }
+QWidget#filterTab { background: @BG@; }
+QLineEdit#filterSearch { font-size: 15px; padding: 10px 12px; }
+QFrame#filterCard { background: transparent; border: 0; }
+QDialog#imagePreviewDialog { background: @BG@; }
 QTableWidget#stockTable QLineEdit { background: @ELEV@; color: @TEXT@; border: 2px solid @WINE_LIGHT@; font-size: 15px; font-weight: 700; padding: 0 4px; }
 """
 

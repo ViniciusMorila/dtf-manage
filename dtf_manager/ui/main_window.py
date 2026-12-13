@@ -21,6 +21,7 @@ from dtf_manager.ui.styles import APP_STYLE, THEME
 from dtf_manager.ui.theme_menu import ThemesMenu
 from dtf_manager.ui.pages.separation_tab import SeparationTab
 from dtf_manager.services.separation_service import SeparationBuilder
+from dtf_manager.ui.pages.filter_tab import FilterTab
 from dtf_manager.ui.widgets.roll_view import RollView
 from dtf_manager.ui.widgets.artwork_setup_dialog import ArtworkSetupDialog
 from dtf_manager.services.export_service import ExportService
@@ -283,6 +284,11 @@ class MainWindow(QMainWindow):
         self.order_import_state.changed.connect(self._separation_timer.start)    # linking changes it too
         self.stock_controller.changed.connect(lambda _has_future: self._separation_timer.start())
         self.main_tabs.addTab(self.separation_tab, "Separação")
+        self.filter_tab = FilterTab()
+        self.order_import_state.changed.connect(
+            lambda: self.filter_tab.set_orders(self.order_import_state.imported_orders))
+        self.filter_tab.set_orders(self.order_import_state.imported_orders)
+        self.main_tabs.addTab(self.filter_tab, "Filtro")
         self.main_tabs.currentChanged.connect(self._tab_changed)
         self.setCentralWidget(self.main_tabs)
 
