@@ -31,6 +31,7 @@ class StockController(QObject):
         self._mounted_lookup = mounted_lookup or (lambda numbers: set())
         self._busy = False
         self.arts = None                 # ArtStockController, set by the window when it exists
+        self.last_resolution = None      # (Preparation, decisions) of the latest import
         if tab is not None:
             tab.new_color_requested.connect(self.new_color)
             tab.new_size_requested.connect(self.new_size)
@@ -198,6 +199,7 @@ class StockController(QObject):
             if decisions is None:
                 return False
         result = self.service.commit_import(prep, decisions, file_name, file_hash)
+        self.last_resolution = (prep, decisions)         # read by the Separação tab (colors the user chose)
         if self.arts is not None:
             self.arts.recalculate(reset_marks=True)      # a new import replaces the arts futuro
         self.refresh()

@@ -19,6 +19,8 @@ from dtf_manager.ui.panels.project_settings_panel import ProjectSettingsPanel
 from dtf_manager.ui import themes
 from dtf_manager.ui.styles import APP_STYLE, THEME
 from dtf_manager.ui.theme_menu import ThemesMenu
+from dtf_manager.ui.pages.separation_tab import SeparationTab
+from dtf_manager.services.separation_service import SeparationBuilder
 from dtf_manager.ui.widgets.roll_view import RollView
 from dtf_manager.ui.widgets.artwork_setup_dialog import ArtworkSetupDialog
 from dtf_manager.services.export_service import ExportService
@@ -154,6 +156,16 @@ class MainWindow(QMainWindow):
             row.addWidget(widget)
         self.menuBar().setCornerWidget(corner, Qt.Corner.TopRightCorner)
 
+    def _refresh_separation(self) -> None:
+        """Rebuilds the Separação tab from the orders loaded now and the colors the user chose."""
+        try:
+            report = self.separation_builder.build(
+                self.order_import_state.imported_orders, self.stock_controller.last_resolution)
+        except Exception:                      # the tab must never break the rest of the app
+            self.statusBar().showMessage("Não foi possível montar a aba Separação.", 8000)
+            return
+        self.separation_tab.render(report)
+
     def _theme_changed(self, _theme_id: str) -> None:
         """Things painted by hand (tables, greeting) pick the new colors; nothing is reloaded."""
         self._render_account_header()
@@ -261,6 +273,16 @@ class MainWindow(QMainWindow):
         self.prints_tab.history_requested.connect(self.stock_controller.show_history)
         self.prints_tab.manual_link_requested.connect(self._open_manual_links_from_stock)
         self.main_tabs.addTab(self.prints_tab, "Estoque de estampas")
+        self.separation_tab = SeparationTab()
+        self.separation_tab.set_thumbnails(self.thumbnails)
+        self.separation_builder = SeparationBuilder(self.stock_controller.service)
+        self._separation_timer = QTimer(self)
+        self._separation_timer.setSingleShot(True)
+        self._separation_timer.setInterval(60)
+        self._separation_timer.timeout.connect(self._refresh_separation)
+        self.order_import_state.changed.connect(self._separation_timer.start)    # linking changes it too
+        self.stock_controller.changed.connect(lambda _has_future: self._separation_timer.start())
+        self.main_tabs.addTab(self.separation_tab, "Separação")
         self.main_tabs.currentChanged.connect(self._tab_changed)
         self.setCentralWidget(self.main_tabs)
 
