@@ -32,18 +32,14 @@ class ImportHistoryAnalyzerTests(unittest.TestCase):
     def test_equal_order_is_already_processed_and_unselected(self):
         result=self.classification(self.order(),[self.historical()]); self.assertEqual("already_processed",result.classification); self.assertFalse(result.selected_for_current_batch)
 
-    def test_processed_order_restores_saved_art_links_and_quantity(self):
+    def test_processed_order_never_gets_art_links_back_from_the_history(self):
+        # only the link memory links automatically; the history just flags the duplicate
         art = LinkedArt("a", "arte.png", "C:/artes/arte.png", 3, "manual", 12.5, 20.0)
         historical_order = self.order(items=[replace(self.item(), linked_arts=[art], link_status="linked")])
         result = self.classification(self.order(), [self.historical(historical_order)])
-        restored = result.order.items[0]
-        self.assertEqual("linked", restored.link_status)
-        self.assertEqual(("arte.png", 3, 12.5, 20.0), (
-            restored.linked_arts[0].file_name,
-            restored.linked_arts[0].copies_per_product,
-            restored.linked_arts[0].width_cm,
-            restored.linked_arts[0].height_cm,
-        ))
+        self.assertEqual("already_processed", result.classification)
+        self.assertEqual("unlinked", result.order.items[0].link_status)
+        self.assertEqual([], list(result.order.items[0].linked_arts))
 
     def test_quantity_change_is_explained(self):
         result=self.classification(self.order(items=[self.item(quantity=2)]),[self.historical()]); self.assertEqual("changed",result.classification); self.assertIn("QUANTITY_CHANGED",{d.code for d in result.differences})

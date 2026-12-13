@@ -85,6 +85,10 @@ class ProductionHistoryRepository:
 
     def get_by_id(self, batch_id): return self._batches.get(batch_id)
 
+    def reload(self):
+        """Forgets what is in memory and reads the file again (used after the file was put back)."""
+        self._batches = {}; self.load_warning = None; self._load()
+
     def next_batch_number(self, moment: datetime | None = None):
         date = (moment or datetime.now()).strftime("%Y%m%d")
         prefix = f"DTF-{date}-"

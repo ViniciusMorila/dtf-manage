@@ -1,10 +1,8 @@
 import json
 from collections import Counter
-from dataclasses import replace
-from uuid import NAMESPACE_URL, uuid5
 
 from dtf_manager.models.import_history_analysis import AnalyzedImportedOrder, ImportHistoryAnalysis, OrderDifference
-from dtf_manager.models.imported_order import ImportedOrder, LinkedArt
+from dtf_manager.models.imported_order import ImportedOrder
 from dtf_manager.models.production_history import BatchOrderSnapshot, ProductionBatchHistory
 from dtf_manager.utils.spreadsheet_values import normalize_variation
 
@@ -73,40 +71,12 @@ def build_history_order_index(batches: tuple[ProductionBatchHistory, ...] | list
 def restore_historical_order_links(
     current: ImportedOrder, previous: BatchOrderSnapshot
 ) -> ImportedOrder:
-    """Restore saved art links onto an unchanged order imported again."""
-    available = list(previous.items)
-    restored_items = []
-    for item in current.items:
-        match_index = next((
-            index for index, old in enumerate(available)
-            if (
-                str(old.listing_id), str(old.sku), old.variant_id,
-                normalize_variation(old.variation_raw), old.product_quantity,
-            ) == (
-                str(item.listing_id), str(item.sku), item.variant_id,
-                item.variation_normalized, item.product_quantity,
-            )
-        ), None)
-        if match_index is None:
-            restored_items.append(item)
-            continue
-        old = available.pop(match_index)
-        arts = [LinkedArt(
-            id=str(uuid5(NAMESPACE_URL, f"history-link:{item.id}:{position}:{art.file_reference_snapshot}")),
-            file_name=art.file_name,
-            file_reference=art.file_reference_snapshot,
-            copies_per_product=art.copies_per_product,
-            link_method="memory",
-            width_cm=art.width_cm,
-            height_cm=art.height_cm,
-        ) for position, art in enumerate(old.arts) if art.file_reference_snapshot]
-        restored_items.append(replace(
-            item,
-            linked_arts=arts,
-            link_status="linked" if arts else "unlinked",
-            automatic_links_confirmed=bool(arts),
-        ))
-    return replace(current, items=restored_items)
+    """Intentionally does NOT copy art links from the batch history onto a reimported order.
+
+    The history only tells whether an order was already processed (duplicate protection). The
+    only automatic link is the link memory: copying arts from here made old orders come back
+    linked even after the memory was cleared."""
+    return current
 
 
 def analyze_imported_orders_against_history(imported_orders: list[ImportedOrder] | tuple[ImportedOrder, ...], batches) -> ImportHistoryAnalysis:

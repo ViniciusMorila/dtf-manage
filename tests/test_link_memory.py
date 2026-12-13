@@ -119,7 +119,8 @@ class LinkMemoryTests(unittest.TestCase):
         self.art_path.unlink()
         fresh = replace(remembered, linked_arts=[], link_status="unlinked", sku="SKU-A")
         outcome = auto_link_orders(
-            order_with(fresh), (candidate("SKU-A.png"),), self.service, str(self.folder)
+            order_with(fresh), (candidate("SKU-A.png"),), self.service, str(self.folder),
+            match_by_filename=True,
         )
         self.assertEqual("linked", outcome.results[0].status)
         self.assertEqual("memory_file_missing", outcome.results[0].memory_diagnostic)

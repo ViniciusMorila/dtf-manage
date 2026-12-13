@@ -24,7 +24,7 @@ from dtf_manager.ui.widgets.artwork_setup_dialog import ArtworkSetupDialog
 from dtf_manager.services.export_service import ExportService
 from dtf_manager.state.order_import_state import OrderImportState
 from dtf_manager.ui.pages.orders_dashboard import OrdersDashboard
-from dtf_manager.services.art_directory_scanner import ArtDirectoryError, scan_art_directory
+from dtf_manager.services.art_directory_scanner import ArtDirectoryError
 from dtf_manager.services.automatic_art_linker import auto_link_orders
 from dtf_manager.ui.widgets.automatic_link_summary_dialog import AutomaticLinkSummaryDialog
 from dtf_manager.ui.pages.manual_linking_page import ManualLinkingPage
@@ -33,6 +33,7 @@ from dtf_manager.services.print_plan_service import (
     PrintPlanValidationError, build_dtf_print_plan, prepare_print_plan_for_roll,
 )
 from dtf_manager.services.link_memory_repository import SqliteProductLinkMemoryRepository
+from dtf_manager.services.fresh_start_service import FreshStartService
 from dtf_manager.services.link_memory_service import ArtLinkMemoryService
 from dtf_manager.ui.pages.link_memory_page import LinkMemoryPage
 from dtf_manager.ui.pages.production_review_page import ProductionReviewPage
@@ -372,7 +373,14 @@ class MainWindow(QMainWindow):
         self.production_review_page.correction_requested.connect(self._correct_from_review)
         self.production_review_page.mount_requested.connect(self._apply_reviewed_plan)
         self.pages.addWidget(self.production_review_page)
-        self.link_memory_page = LinkMemoryPage(self.link_memory_repository)
+        self.fresh_start_service = FreshStartService(
+            self.database, self.production_history_repository, self.link_memory_repository,
+            self.stock_controller.service, self.art_controller.service)
+        self.link_memory_page = LinkMemoryPage(
+            self.link_memory_repository, fresh_start=self.fresh_start_service,
+            is_busy=lambda: (self._is_importing_orders or self._is_auto_linking
+                             or self._is_building_order or self._export_timer.isActive()))
+        self.link_memory_page.fresh_start_done.connect(self._after_fresh_start)
         self.link_memory_page.back_requested.connect(
             lambda: self.pages.setCurrentWidget(self.editor_page)
         )
@@ -382,6 +390,22 @@ class MainWindow(QMainWindow):
             lambda: self.pages.setCurrentWidget(self.editor_page)
         )
         self.pages.addWidget(self.production_history_page)
+
+    def _after_fresh_start(self, _result) -> None:
+        """The database and the history were already cleared: drops what the window had loaded."""
+        self.active_operation = None
+        self._restoring_operation = True
+        try:
+            self.order_import_state.replace_orders([])
+        finally:
+            self._restoring_operation = False
+        self._pending_stock_import = None
+        self._refresh_active_operation_card()
+        if self.stock_controller.arts is not None:
+            self.stock_controller.arts.clear_manual()
+        self.stock_controller.refresh()
+        self.production_history_page.refresh()
+        self.statusBar().showMessage("Recomeço do zero concluído.", 9000)
 
     def _open_link_memory(self) -> None:
         self.link_memory_page.refresh()
@@ -754,18 +778,19 @@ class MainWindow(QMainWindow):
         self.orders_dashboard.set_auto_linking(True)
         QApplication.processEvents()
         try:
-            candidates = scan_art_directory(folder)
+            # only the link memory feeds the automatic link (no guessing from file names)
             outcome = auto_link_orders(
                 self.order_import_state.imported_orders,
-                candidates,
+                (),
                 self.link_memory_service,
                 str(folder),
             )
-            if not candidates and outcome.memory_linked_count == 0:
+            if outcome.memory_linked_count == 0:
                 QMessageBox.information(
                     self,
                     "Vinculação automática",
-                    "Nenhuma arte compatível foi encontrada nesta pasta.",
+                    "Nenhum item tem vínculo na memória. Vincule manualmente: o vínculo fica "
+                    "salvo e será usado nas próximas importações.",
                 )
                 return
             self.order_import_state.apply_auto_link(outcome.orders, outcome.results)
