@@ -146,7 +146,7 @@ class MainWindowSeparationTests(unittest.TestCase):
 
     def test_the_tab_is_last_and_other_tabs_keep_their_names_and_order(self):
         tabs = self.window.main_tabs
-        self.assertEqual(["DTF", "Estoque de camisetas", "Estoque de estampas", "Separação"],
+        self.assertEqual(["DTF", "Estoque de camisetas", "Estoque de estampas", "Separação", "Filtro"],
                          [tabs.tabText(i) for i in range(tabs.count())])
 
     def test_loading_orders_fills_the_tab_and_clearing_them_shows_the_empty_state(self):

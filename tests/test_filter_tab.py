@@ -195,7 +195,7 @@ class MainWindowFilterTests(unittest.TestCase):
 
     def test_tab_is_last_and_the_others_keep_names_and_order(self):
         tabs = self.window.main_tabs
-        self.assertEqual(["DTF", "Estoque de camisetas", "Estoque de estampas", "Filtro"],
+        self.assertEqual(["DTF", "Estoque de camisetas", "Estoque de estampas", "Separação", "Filtro"],
                          [tabs.tabText(i) for i in range(tabs.count())])
 
     def test_the_tab_searches_the_orders_loaded_in_the_window(self):
