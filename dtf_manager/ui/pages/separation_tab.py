@@ -10,17 +10,27 @@ from PySide6.QtWidgets import (
     QAbstractItemView, QFrame, QHBoxLayout, QHeaderView, QLabel, QScrollArea, QSplitter, QStackedLayout, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
-from dtf_manager.services.separation_service import ArtGroup, SeparationReport
+from dtf_manager.services.separation_service import KIT, ArtGroup, SeparationReport
 from dtf_manager.ui.thumbnails import thumbnail_pixmap
 
 THUMB = 48
 PHOTO = 280          # largest side of the photo box; the box shrinks to the picture
-IMAGE_COLUMN, NAME_COLUMN, TOTAL_COLUMN = 0, 1, 2
+IMAGE_COLUMN, NAME_COLUMN, TOTAL_COLUMN, SPLIT_COLUMN = 0, 1, 2, 3
 EMPTY_TEXT = "Importe a planilha da UpSeller (aba DTF) para ver o que separar por estampa."
 
 
 def _number(value: int) -> str:
     return f"{value:,}".replace(",", ".")
+
+
+def split_text(group) -> str:
+    """"solo 120 · kit 201"; only the kinds the art really has ("" when there is nothing)."""
+    parts = []
+    if group.solo_total:
+        parts.append(f"solo {_number(group.solo_total)}")
+    if group.kit_total:
+        parts.append(f"kit {_number(group.kit_total)}")
+    return " · ".join(parts)
 
 
 class SeparationTab(QWidget):
@@ -66,9 +76,9 @@ class SeparationTab(QWidget):
 
         split = QSplitter(Qt.Orientation.Vertical)
         split.setChildrenCollapsible(False)
-        self.summary = QTableWidget(0, 3)
+        self.summary = QTableWidget(0, 4)
         self.summary.setObjectName("separationSummary")
-        self.summary.setHorizontalHeaderLabels(("", "ESTAMPA", "TOTAL NECESSÁRIO"))
+        self.summary.setHorizontalHeaderLabels(("", "ESTAMPA", "TOTAL NECESSÁRIO", "SOLO / KIT"))
         self.summary.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.summary.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.summary.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
@@ -80,8 +90,10 @@ class SeparationTab(QWidget):
         header_view.setSectionResizeMode(IMAGE_COLUMN, QHeaderView.ResizeMode.Fixed)
         header_view.setSectionResizeMode(NAME_COLUMN, QHeaderView.ResizeMode.Stretch)
         header_view.setSectionResizeMode(TOTAL_COLUMN, QHeaderView.ResizeMode.Fixed)
+        header_view.setSectionResizeMode(SPLIT_COLUMN, QHeaderView.ResizeMode.Fixed)
         self.summary.setColumnWidth(IMAGE_COLUMN, THUMB + 16)
         self.summary.setColumnWidth(TOTAL_COLUMN, 180)
+        self.summary.setColumnWidth(SPLIT_COLUMN, 190)
         self.summary.itemSelectionChanged.connect(self._summary_selected)
         split.addWidget(self.summary)
 
@@ -154,7 +166,10 @@ class SeparationTab(QWidget):
                 font = total.font()
                 font.setBold(True)
                 total.setFont(font)
-                for column, cell in enumerate((image, name, total)):
+                split = QTableWidgetItem(split_text(group))
+                split.setTextAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+                split.setForeground(self.palette().placeholderText())      # discreet: theme muted text
+                for column, cell in enumerate((image, name, total, split)):
                     self.summary.setItem(row, column, cell)
                 if group.file_reference:
                     self._paths.setdefault(group.file_reference, []).append(row)
@@ -260,6 +275,11 @@ class SeparationTab(QWidget):
         total = QLabel(_number(group.total))
         total.setObjectName("summaryValue")
         info.addWidget(total)
+        split = split_text(group)
+        if split:
+            split_label = QLabel(split)
+            split_label.setObjectName("sepSplit")
+            info.addWidget(split_label)
         info.addStretch()
         info_holder = QWidget()
         info_holder.setFixedWidth(190)
@@ -276,7 +296,8 @@ class SeparationTab(QWidget):
         layout.setContentsMargins(12, 10, 12, 12)
         layout.setSpacing(8)
         head = QHBoxLayout()
-        title = QLabel(block.color)
+        frame.setProperty("kind", block.kind)
+        title = QLabel(f"{block.color} ({'kit' if block.kind == KIT else 'solo'})")
         title.setObjectName("panelTitle")
         head.addWidget(title)
         head.addStretch()

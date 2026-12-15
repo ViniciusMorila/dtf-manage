@@ -74,12 +74,32 @@ class SeparationTabTests(unittest.TestCase):
         self.tab.summary.selectRow(0)
         self.assertIn("Grande", " ".join(texts(self.tab.panel_holder)))
 
+    def test_split_is_shown_next_to_the_total_and_blocks_are_labeled_solo_then_kit(self):
+        report = self.builder.build(orders_of(
+            item("Preta,P", 3, [art("Mix.png")], order="1"),
+            item("Preta,G - GG", 4, [art("Mix.png")], order="2"),
+            item("Branca,M", 2, [art("Soh.png")], order="3")))
+        self.tab.render(report)
+        rows = {self.tab.summary.item(r, 1).text().lstrip("⚠ "): r for r in range(self.tab.summary.rowCount())}
+        self.assertEqual("solo 3 · kit 4", self.tab.summary.item(rows["Mix"], 3).text())
+        self.assertEqual("solo 2", self.tab.summary.item(rows["Soh"], 3).text())
+        self.tab.summary.selectRow(rows["Mix"])
+        self.app.processEvents()
+        panel = texts(self.tab.panel_holder)
+        self.assertIn("solo 3 · kit 4", panel)
+        self.assertLess(panel.index("Preta (solo)"), panel.index("Preta (kit)"))
+        blocks = self.tab.panel_holder.findChildren(QFrame, "sepColorBlock")
+        self.assertEqual(["solo", "kit"], [b.property("kind") for b in blocks])
+        self.tab.summary.selectRow(rows["Soh"])
+        self.app.processEvents()
+        self.assertEqual(["Branca (solo)"], [t for t in texts(self.tab.panel_holder) if "(" in t])
+
     def test_panel_has_one_block_per_color_with_sizes_and_subtotal(self):
         self.tab.render(self.report())
         blocks = self.tab.panel_holder.findChildren(QFrame, "sepColorBlock")
         self.assertEqual(2, len(blocks))                           # Preta, Branca
         preta = texts(blocks[0])
-        self.assertIn("Preta", preta)
+        self.assertIn("Preta (solo)", preta)
         self.assertIn("Subtotal  150", preta)
         self.assertEqual(["P", "M", "G", "GG"], [t for t in preta if t in ("P", "M", "G", "GG")])
         self.assertEqual(["50", "100", "0", "0"], [t for t in preta if t.isdigit()])
