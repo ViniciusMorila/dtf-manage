@@ -9,7 +9,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from dtf_manager.models.imported_order import ImportedOrder, ImportedOrderItem, LinkedArt
 from dtf_manager.models.stock import LineDecision
 from dtf_manager.services.separation_service import (
-    NO_ART_NAME, UNKNOWN_COLOR, UNKNOWN_SIZE, SeparationBuilder,
+    KIT, NO_ART_NAME, SOLO, UNKNOWN_COLOR, UNKNOWN_SIZE, SeparationBuilder,
 )
 from dtf_manager.services.sqlite_database import DTFDatabase
 from dtf_manager.services.stock_repository import StockRepository
@@ -160,6 +160,95 @@ class SeparationTests(unittest.TestCase):
         second = self.builder.build(orders_of(item("Preta,P", 1, [art("A.png")])))
         self.assertEqual(4, first.grand_total)
         self.assertEqual(1, second.grand_total)
+
+
+class SoloKitTests(unittest.TestCase):
+    """Same art in solo and kit orders: one row, same totals, split by kind."""
+
+    def setUp(self):
+        self.temp = TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.builder = SeparationBuilder(StockService(StockRepository(DTFDatabase(Path(self.temp.name) / "t.db"))))
+
+    @staticmethod
+    def kinds(group):
+        return [(b.kind, b.color) for b in group.colors]
+
+    @staticmethod
+    def cells(group, kind):
+        return {(b.color, size): q for b in group.colors if b.kind == kind for size, q in b.sizes if q}
+
+    def mixed_orders(self):
+        doom = "Doom.png"
+        return orders_of(
+            item("Preta,P", 3, [art(doom)], order="1"),
+            item("Preta,M", 2, [art(doom)], order="2"),
+            item("Preta,G - GG", 4, [art(doom)], order="3"),             # kit of the couple
+            item("Branca,M", 6, [art("Solo.png")], order="4"),
+            item("Bege,P - M", 2, [art("Casal.png", copies=2)], order="5"),
+            item("Preta,GG", 2, [], order="6"))
+
+    def test_same_art_in_solo_and_kit_orders_is_one_row_with_the_summed_total_and_the_split(self):
+        report = self.builder.build(self.mixed_orders())
+        doom = next(g for g in report.groups if g.name == "Doom")
+        self.assertEqual(1, sum(1 for g in report.groups if g.name == "Doom"))
+        self.assertEqual((9, 5, 4), (doom.total, doom.solo_total, doom.kit_total))
+        self.assertEqual({("Preta", "P"): 3, ("Preta", "M"): 2}, self.cells(doom, SOLO))
+        self.assertEqual({("Preta", "G"): 4, ("Preta", "GG"): 4}, self.cells(doom, KIT))
+        self.assertEqual([(SOLO, "Preta"), (KIT, "Preta")], self.kinds(doom))     # solo first, then kit
+
+    def test_couple_kit_g_gg_is_one_shirt_in_each_size_marked_as_kit(self):
+        report = self.builder.build(orders_of(item("Preta,G - GG", 1, [art("Casal.png")])))
+        group = report.groups[0]
+        self.assertEqual({("Preta", "G"): 1, ("Preta", "GG"): 1}, self.cells(group, KIT))
+        self.assertEqual({}, self.cells(group, SOLO))
+        self.assertEqual((1, 0, 1), (group.total, group.solo_total, group.kit_total))
+
+    def test_kit_word_in_the_sku_or_title_marks_a_single_size_item_as_kit(self):
+        report = self.builder.build(orders_of(
+            item("Preta,G", 1, [art("A.png")], sku="KIT CASAL 12"),
+            item("Preta,G", 1, [art("B.png")], sku="BASICA 12", order="2")))
+        by_name = {g.name: g for g in report.groups}
+        self.assertEqual((0, 1), (by_name["A"].solo_total, by_name["A"].kit_total))
+        self.assertEqual((1, 0), (by_name["B"].solo_total, by_name["B"].kit_total))
+
+    def test_art_with_one_kind_only_shows_only_that_kind(self):
+        report = self.builder.build(self.mixed_orders())
+        solo_only = next(g for g in report.groups if g.name == "Solo")
+        kit_only = next(g for g in report.groups if g.name == "Casal")
+        self.assertEqual({SOLO}, {b.kind for b in solo_only.colors})
+        self.assertEqual({KIT}, {b.kind for b in kit_only.colors})
+        self.assertEqual((6, 0), (solo_only.solo_total, solo_only.kit_total))
+        self.assertEqual((0, 4), (kit_only.solo_total, kit_only.kit_total))
+
+    def test_color_with_one_kind_has_one_block_and_with_both_has_two(self):
+        report = self.builder.build(orders_of(
+            item("Preta,P", 1, [art("X.png")], order="1"), item("Preta,G - GG", 1, [art("X.png")], order="2"),
+            item("Branca,P", 1, [art("X.png")], order="3")))
+        self.assertEqual([(SOLO, "Preta"), (SOLO, "Branca"), (KIT, "Preta")], self.kinds(report.groups[0]))
+
+    def test_totals_are_the_same_as_before_the_split(self):
+        report = self.builder.build(self.mixed_orders())
+        # hand-computed, without any solo/kit idea: art copies = quantity x copies per product
+        self.assertEqual({"Doom": 9, "Solo": 6, "Casal": 4}, {g.name: g.total for g in report.groups})
+        self.assertEqual(19, report.art_total)
+        self.assertEqual(2, report.unlinked.total)
+        self.assertEqual(21, report.grand_total)
+        for group in (*report.groups, report.unlinked):
+            self.assertEqual(group.total, group.solo_total + group.kit_total)
+        # per color/size: every cell of the old (kind-less) count is the sum of its solo and kit cells
+        doom = next(g for g in report.groups if g.name == "Doom")
+        merged = {}
+        for block in doom.colors:
+            for size, quantity in block.sizes:
+                merged[(block.color, size)] = merged.get((block.color, size), 0) + quantity
+        self.assertEqual({("Preta", "P"): 3, ("Preta", "M"): 2, ("Preta", "G"): 4, ("Preta", "GG"): 4},
+                         {k: v for k, v in merged.items() if v})
+
+    def test_items_without_art_keep_the_existing_notice(self):
+        report = self.builder.build(self.mixed_orders())
+        self.assertEqual(NO_ART_NAME, report.unlinked.name)
+        self.assertTrue(report.unlinked.warnings)
 
 
 if __name__ == "__main__":

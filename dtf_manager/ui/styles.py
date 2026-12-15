@@ -259,6 +259,9 @@ QWidget#separationTab { background: @BG@; }
 QFrame#sepPanelTop { background: @CARD@; border: 1px solid @WINE@; border-radius: 10px; }
 QLabel#sepPhoto { background: @BG@; border: 1px solid @BORDER@; border-radius: 8px; color: @MUTED@; }
 QFrame#sepColorBlock { background: @PANEL@; border: 1px solid @BORDER@; border-radius: 10px; }
+QFrame#sepColorBlock[kind="kit"] { border-left: 4px solid @WINE@; }
+QFrame#sepColorBlock[kind="solo"] { border-left: 4px solid @BORDER@; }
+QLabel#sepSplit { color: @MUTED@; font-size: 12px; font-weight: 600; }
 QFrame#sepSizeCell { background: @FIELD@; border: 1px solid @BORDER@; border-radius: 8px; }
 QFrame#sepSizeCell[dim="true"] { border-color: @BORDER@; }
 QLabel#sepSizeName { color: @MUTED@; font-size: 11px; font-weight: 700; }

@@ -5,6 +5,9 @@ Only the orders loaded now are used (nothing accumulates from earlier rolls). No
 Rules are REUSED, not repeated:
   * color / size of a Variação and the kit rule (one shirt per size token, all x the order quantity)
     come from StockService.classify_item, the same code that feeds the shirt stock;
+  * SOLO x KIT: an item is a KIT when its Variação has two or more sizes (the rule above) or its
+    SKU / title / Variação has a kit word (art_quantity_review.looks_like_kit, the rule the linking
+    warnings already use). Anything else is SOLO. It only labels the shirts: no total changes;
   * the art total of an item is print_plan_service.art_copies (order quantity x copies per product);
   * an art is identified by its file (art_key), never by the line or the SKU.
 
@@ -15,13 +18,15 @@ a linked art goes to the "sem estampa" group. Each of these shows a warning.
 from dataclasses import dataclass
 from pathlib import Path
 
-from dtf_manager.services.art_quantity_review import art_key
+from dtf_manager.services.art_quantity_review import art_key, looks_like_kit
 from dtf_manager.services.print_plan_service import art_copies
 from dtf_manager.utils.stock_names import normalize_name
 
 UNKNOWN_COLOR = "Cor não identificada"
 UNKNOWN_SIZE = "Sem tamanho"
 NO_ART_NAME = "Sem estampa vinculada"
+SOLO, KIT = "solo", "kit"
+KIND_ORDER = (SOLO, KIT)                  # solo blocks first, then kit blocks
 
 
 @dataclass(frozen=True, slots=True)
@@ -30,6 +35,7 @@ class ColorBlock:
     sizes: tuple[tuple[str, int], ...]      # (size, shirts), in the catalog order, zeros included
     subtotal: int
     recognized: bool                         # False for UNKNOWN_COLOR
+    kind: str = SOLO                         # SOLO / KIT: one block per color and kind
 
 
 @dataclass(frozen=True, slots=True)
@@ -40,6 +46,8 @@ class ArtGroup:
     total: int                               # prints needed (art) / shirts (group without art)
     colors: tuple[ColorBlock, ...]
     warnings: tuple[str, ...]
+    solo_total: int = 0                      # total split by kind: solo_total + kit_total == total
+    kit_total: int = 0
 
     @property
     def shirts(self) -> int:
@@ -74,11 +82,17 @@ class _Collector:
     def __init__(self, name: str, file_reference: str | None):
         self.name, self.file_reference = name, file_reference
         self.total = 0
-        self.cells: dict[tuple[str, str], int] = {}
+        self.by_kind = {SOLO: 0, KIT: 0}
+        self.cells: dict[tuple[str, str, str], int] = {}     # (kind, color, size) -> shirts
 
-    def add_cells(self, cells) -> None:
-        for cell, quantity in cells:
-            self.cells[cell] = self.cells.get(cell, 0) + quantity
+    def add_cells(self, cells, kind: str) -> None:
+        for (color, size), quantity in cells:
+            key = (kind, color, size)
+            self.cells[key] = self.cells.get(key, 0) + quantity
+
+    def add_total(self, amount: int, kind: str) -> None:
+        self.total += amount
+        self.by_kind[kind] += amount
 
 
 class SeparationBuilder:
@@ -109,10 +123,11 @@ class SeparationBuilder:
                     skipped += 1
                     continue
                 cells = self._cells(item, quantity, context, color_names, size_names, canonical, chosen)
+                kind = self._kind(item, cells)
                 linked = [art for art in (item.linked_arts or ()) if art.file_reference]
                 if not linked:
-                    no_art.add_cells(cells)
-                    no_art.total += sum(q for _, q in cells)
+                    no_art.add_cells(cells, kind)
+                    no_art.add_total(sum(q for _, q in cells), kind)
                     grand_total += sum(q for _, q in cells)
                     continue
                 for art in linked:
@@ -120,8 +135,8 @@ class SeparationBuilder:
                     collector = arts.setdefault(art_key(art.file_reference),
                                                 _Collector(Path(art.file_name or art.file_reference).stem,
                                                            art.file_reference))
-                    collector.total += copies
-                    collector.add_cells(cells)
+                    collector.add_total(copies, kind)
+                    collector.add_cells(cells, kind)
                     grand_total += copies
         if skipped:
             warnings.append(f"{skipped} linha(s) sem quantidade válida foram ignoradas.")
@@ -155,6 +170,13 @@ class SeparationBuilder:
                 result[entry.item.id] = decision
         return result
 
+    @staticmethod
+    def _kind(item, cells) -> str:
+        """KIT: two or more sizes in the Variação (one cell per size), or a kit word in SKU/title/Variação."""
+        if len(cells) > 1 or looks_like_kit(item.sku, item.product_name, item.variation_raw):
+            return KIT
+        return SOLO
+
     def _cells(self, item, quantity, context, color_names, size_names, canonical, chosen):
         """[((color, size), shirts)]: one shirt per size of the Variação, each x the order quantity."""
         try:
@@ -187,25 +209,29 @@ class SeparationBuilder:
     def _size_order(sizes, arts, no_art) -> tuple[str, ...]:
         order = [s.name for s in sizes]
         seen = set(order)
-        extra = {size for collector in [*arts.values(), no_art] for _, size in collector.cells
+        extra = {size for collector in [*arts.values(), no_art] for _, _, size in collector.cells
                  if size not in seen and size != UNKNOWN_SIZE}
         order += sorted(extra)
-        if any(size == UNKNOWN_SIZE for collector in [*arts.values(), no_art] for _, size in collector.cells):
+        if any(size == UNKNOWN_SIZE for collector in [*arts.values(), no_art] for _, _, size in collector.cells):
             order.append(UNKNOWN_SIZE)
         return tuple(order)
 
     @staticmethod
     def _group(key, collector, catalog_colors, size_order, unlinked=False) -> ArtGroup:
         catalog = list(catalog_colors)
-        used = {color for color, _ in collector.cells}
+        used = {color for _, color, _ in collector.cells}
         extra = sorted(c for c in used if c not in catalog and c != UNKNOWN_COLOR)
         ordered = [c for c in catalog if c in used] + extra
         if UNKNOWN_COLOR in used:
             ordered.append(UNKNOWN_COLOR)
         blocks = []
-        for color in ordered:
-            per_size = tuple((size, collector.cells.get((color, size), 0)) for size in size_order)
-            blocks.append(ColorBlock(color, per_size, sum(q for _, q in per_size), color != UNKNOWN_COLOR))
+        for kind in KIND_ORDER:                  # every solo block first, then the kit blocks
+            for color in ordered:
+                if not any(k == kind and c == color for k, c, _ in collector.cells):
+                    continue
+                per_size = tuple((size, collector.cells.get((kind, color, size), 0)) for size in size_order)
+                blocks.append(ColorBlock(color, per_size, sum(q for _, q in per_size),
+                                         color != UNKNOWN_COLOR, kind))
         total_shirts = sum(block.subtotal for block in blocks)
         warnings = []
         if unlinked:
@@ -216,7 +242,13 @@ class SeparationBuilder:
                 f"({collector.total}). Confira \"Estampas por 1 produto\" na memória de vínculos.")
         if UNKNOWN_COLOR in used:
             warnings.append("Há camisetas de cor não identificada. Responda a cor na importação do estoque.")
-        if UNKNOWN_SIZE in {size for _, size in collector.cells}:
+        if UNKNOWN_SIZE in {size for _, _, size in collector.cells}:
             warnings.append("Há camisetas sem tamanho reconhecido.")
-        total = total_shirts if unlinked else collector.total
-        return ArtGroup(key, collector.name, collector.file_reference, total, tuple(blocks), tuple(warnings))
+        if unlinked:
+            total = total_shirts
+            solo = sum(b.subtotal for b in blocks if b.kind == SOLO)
+            kit = total - solo
+        else:
+            total, solo, kit = collector.total, collector.by_kind[SOLO], collector.by_kind[KIT]
+        return ArtGroup(key, collector.name, collector.file_reference, total, tuple(blocks),
+                        tuple(warnings), solo, kit)
